@@ -2,6 +2,8 @@
 별빛 마법사 리라가 1–9서클을 개방하며 초월자로 성장하는 오리지널 싱글플레이 2D 서바이버.
 현재는 **5분 수직 슬라이스(v0.1.0)**: 1–3서클, 마법 7종(융합 2종 포함), 공통 강화 3종, 적 2종 및 보스 1종, 원화/SD 스프라이트, 자동 시전, 레벨업, 일시정지, 결과 화면, 로컬 최고 기록.
 
+1스테이지 별의 성소는 2304×1536 크기이며 카메라가 캐릭터를 따라간다. 스테이지 추가 방법과 마법별 타격 범위는 GAME_DESIGN.md에 정리했다.
+
 ## 바로 실행 (Windows PowerShell / macOS / Linux)
 Node.js 24 권장. GitHub에 올리기 전에 프로젝트 폴더에서:
 
@@ -18,7 +20,7 @@ http://localhost:8000 접속. index.html을 file://로 직접 열지 않는다.
 ### 조작
 - WASD 또는 방향키: 이동. 자동으로 마법 시전 및 가까운 결정 흡수.
 - 강화 선택: 1/2/3 또는 마우스. 선택 중 게임 시간이 정지한다.
-- Q: 3서클 이후 천광 개방 (32초 재사용 대기, 범위 피해/소량 회복).
+- Q: 3서클 이후 별의 축복 (32초 재사용 대기, 범위 피해/소량 회복).
 - ESC: 일시정지. 탭 전환 및 창 포커스 상실 시 자동 정지.
 - 일식의 파수자 (4분 5초 등장)를 격파하고 5분 생존하면 승리.
 - 소리 기본 끔. 버튼으로 원본 합성 BGM/SFX 재생.
@@ -34,7 +36,7 @@ http://localhost:8000 접속. index.html을 file://로 직접 열지 않는다.
 
 Node 24 TS strip-types 기반 순수 모델 테스트 + Playwright 브라우저 스모크 테스트.
 시스템 Chromium 지정은 CHROMIUM_PATH 환경변수.
-테스트 모드 /?harness=1에서만 window.__NOVA_HARNESS__가 노출된다. 정식 공개 전 debug 훅을 dev 플래그로 제외한다. docs/TEST_HARNESS.md 참고.
+개발 서버에서 /?harness=1로 열면 window.__NOVA_HARNESS__가 노출된다. 배포 빌드에서는 제외한다. docs/TEST_HARNESS.md 참고.
 
 ## 배포
 1. 자신이 만든 GitHub 리포지토리 main 브랜치에 소스 push.
@@ -51,7 +53,7 @@ Node 24 TS strip-types 기반 순수 모델 테스트 + Playwright 브라우저 
 - src/data.ts: 게임 데이터
 - src/sim.ts: Phaser와 분리된 순수 전투 상태/마법 처리
 - src/main.ts: Phaser 화면, 입력, HUD, 소리
-- public/assets/: 실사용 22개 파일, 원본은 art-source
+- public/assets/: 실사용 23개 파일, 원본은 art-source
 - scripts/build_assets.py: 원본 시트 분리 및 기술용 이미지/음향 생성 (Pillow 필요)
 - dist/: 빌드, 소스 수정 후 다시 생성
 

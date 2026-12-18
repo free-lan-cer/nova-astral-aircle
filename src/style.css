@@ -3,3 +3,22 @@
 /* Keep the complete play area within a typical PC viewport; preserve 16:9. */
 @media(min-width:701px) and (min-height:650px){.shell{max-width:min(1260px,calc((100dvh - 280px) * 1.77778 + 36px))}}
 .title-art img{object-position:50% 2%}
+
+.arena-tag,.fps{background:#08172ccc;border:1px solid #89c6db44;border-radius:7px;padding:5px 9px;color:#d5eeff}
+.arena-tag .sub{color:#b2ccdf}
+.choice-overlay .panel{width:min(87%,750px);padding:18px 22px}
+.choice-overlay h2{font-size:24px;margin:3px 0}
+.choice-overlay p{font-size:14px;margin:0 0 12px}
+.choice-overlay .choice{min-height:0;padding:12px 10px;gap:5px}
+.choice-overlay .choice img{width:44px;height:44px}
+.choice-desc{word-break:keep-all;text-wrap:pretty}
+.choice-overlay .how{margin-top:10px}
+@media(max-width:700px){
+ .choice-overlay .panel{padding:6px}
+ .choice-overlay .choice{padding:4px;gap:2px}
+ .choice-overlay .choice img{width:26px;height:26px}
+ .choice-overlay h2{font-size:15px}
+ .choice-overlay p,.choice-overlay .how{font-size:10px;margin:2px 0}
+}
+#result-info{word-break:keep-all;text-wrap:balance}
+.arena.near-top :is(.arena-tag,.fps){opacity:.2}

@@ -1,7 +1,7 @@
 # 테스트 하네스
 ## 실행
 - npm ci
-- npm run assets:check (22 파일 존재 검사)
+- npm run assets:check (23 파일 존재 검사)
 - npm run test (Node.js 24 순수 TS 모델)
 - npm run build (TS + Vite)
 - npx playwright install chromium
@@ -11,15 +11,17 @@
 ## 모델 검사
 tests/sim.test.ts: 이동 정규화/경계, XP 및 일시정지, 서클과 융합 게이트, 각성/쿨다운, 보스 및 시간 종료, 스폰 한도/결정론적 RNG. 새 마법에 부모 조건/피해 범위/시전 서클/재시작 초기화 검사 추가.
 
+tests/stage.test.ts는 모서리 스폰, 테스트용 후속 스테이지 연결, 초과 경험치 대기, 7개 마법의 타격 판정과 보스 경고를 검사한다. tests/full-run.test.ts는 5분간 결정을 따라 이동하며 자동으로 강화하는 봇으로 클리어와 성장 속도를 검사한다.
+
 ## 브라우저 디버그
-URL에 ?harness=1 추가. 개발자 콘솔:
+개발 서버 URL에 ?harness=1 추가. 프로덕션 빌드에서는 제외한다. 개발자 콘솔:
     window.__NOVA_HARNESS__.snapshot()
-    window.__NOVA_HARNESS__.grantXP(10)
+    window.__NOVA_HARNESS__.grantXP(20)
     window.__NOVA_HARNESS__.setTime(150)
     window.__NOVA_HARNESS__.spawn('construct')
     window.__NOVA_HARNESS__.choose('star')
 
-일반 URL에서는 객체 없음. 공개 데모 점수는 로컬 기록으로만 사용. 치팅 방지 시스템 없음. e2e/game.spec.ts는 시작/키 이동/선택/3서클/Q/일시정지/보스 등장 smoke test.
+일반 URL에서는 객체 없음. 공개 데모 점수는 로컬 기록으로만 사용. 치팅 방지 시스템 없음. e2e/game.spec.ts는 시작/키 이동/선택/3서클/Q/일시정지/보스 등장/시간 초과 결과/재도전을 검사하고 test-results에 화면을 저장한다.
 
 ## 수동 플레이 체크리스트
 - [ ] 5분 전체 플레이, 승리 및 패배 각각 끝까지 확인

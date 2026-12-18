@@ -1,0 +1,121 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GameModel } from '../src/sim.ts';
+import { W,H,STAGES,type SpellId } from '../src/data.ts';
+
+const idle={x:0,y:0};
+test('camera and reinforcements stay in the world even in a corner',()=>{
+ const m=new GameModel();
+ assert.ok(m.stage.width>W && m.stage.height>H);
+ for(const x of [35,m.stage.width-35])for(const y of [35,m.stage.height-35]){
+  Object.assign(m.player,{x,y});
+  m.enemies=[];
+  for(let i=0;i<50;i++)m.spawn('wisp');
+  for(const e of m.enemies){
+   assert.ok(e.x>=0&&e.x<=m.stage.width&&e.y>=0&&e.y<=m.stage.height);
+   assert.ok(Math.hypot(e.x-x,e.y-y)>300);
+  }
+ }
+});
+test('clear advances only when another stage exists, carrying progress and resetting encounters',()=>{
+ const first=STAGES[0];
+ const m=new GameModel(42,[first,{...first,name:'next',width:2000}]);
+ m.time=m.stageTime=first.duration-.02;
+ m.spells.frost=2;
+ m.step(.01,idle);
+ m.boss!.hp=0;
+ m.step(.025,idle);
+ assert.equal(m.stage.name,'next');
+ assert.equal(m.stageTime,0);
+ assert.equal(m.phase,'playing');
+ assert.equal(m.bossSpawned,false);
+ assert.equal(m.enemies.length+m.gems.length+m.bullets.length+m.fx.length,0);
+ assert.equal(m.spells.frost,2);
+ assert.equal(m.circle,3);
+ assert.equal(m.player.x,1000);
+});
+test('stockpiled XP cannot reopen the choice panel immediately',()=>{
+ const m=new GameModel();
+ assert.ok(m.xpNeed>10);
+ m.grantXP(100);m.choose(m.options[0]);
+ m.step(.025,idle);
+ assert.equal(m.phase,'playing');
+ assert.ok(m.xp>=m.xpNeed);
+ for(let i=0;i<300;i++)m.step(.025,idle);
+ assert.equal(m.phase,'upgrade');
+});
+function cast(spell:SpellId){
+ const m=new GameModel();
+ m.spawnTimer=100;m.spells={[spell]:1};
+ for(const dx of [120,220,-110,750])m.spawn('construct',{x:m.player.x+dx,y:m.player.y});
+ return m;
+}
+test('forward ice shards and beams pierce along their path, not behind or beyond reach',()=>{
+ for(const spell of ['frost','prism'] as const){
+  const m=cast(spell);
+  // Put the rear enemy outside auto-aim priority.
+  m.enemies[2].x-=50;
+  for(let i=0;i<30;i++)m.step(.025,idle);
+  const [near,far,behind,beyond]=m.enemies;
+  assert.ok(near.slow>0&&far.slow>0);
+  assert.equal(behind.hp,behind.maxHp);assert.equal(beyond.hp,beyond.maxHp);
+ }
+});
+test('returning blade hits once per leg and returns to a moving player',()=>{
+ const m=cast('sunwheel');m.enemies[2].x-=50;
+ const e=m.enemies[0];e.hp=500;
+ for(let i=0;i<45;i++)m.step(.025,{x:0,y:.1});
+ assert.equal(e.hp,500-2*36);
+ assert.equal(m.bullets.length,0);
+});
+
+test('only a blade in contact can cut, and pausing freezes the orbit',()=>{
+ const m=cast('orbit');
+ const p=m.player;
+ m.spawn('construct',{x:p.x,y:p.y+78});
+ const side=m.enemies.at(-1)!;
+ m.step(.01,idle);
+ assert.equal(side.hp,side.maxHp);
+ assert.ok(m.enemies[0].hp<m.enemies[0].maxHp);
+ m.togglePause();
+ const blades=m.blades;
+ m.step(.06,idle);
+ assert.deepEqual(m.blades,blades);
+ m.togglePause();
+ for(let i=0;i<12;i++)m.step(.025,idle);
+ assert.ok(side.hp<side.maxHp);
+});
+test('rift pulls laterally inside its lane and does not move a boss',()=>{
+ const m=cast('gravity');
+ m.enemies[2].x-=100;
+ const p=m.player;
+ m.spawn('construct',{x:p.x+170,y:p.y+90});
+ m.spawn('construct',{x:p.x+170,y:p.y+150});
+ m.spawn('eclipse',{x:p.x+200,y:p.y+70});
+ const [inside,outside,boss]=m.enemies.slice(-3);
+ m.step(.01,idle);
+ assert.ok(inside.y<p.y+30&&inside.hp<inside.maxHp);
+ assert.equal(outside.hp,outside.maxHp);
+ assert.ok(boss.y>p.y+69&&boss.hp<boss.maxHp);
+});
+test('comet explodes on impact only, arrow does not splash',()=>{
+ for(const id of ['flare','star'] as const){
+  const m=cast(id);
+  m.enemies[2].x-=100;
+  m.enemies[1].x-=25;
+  const [front,next,back]=m.enemies;
+  for(let i=0;i<10;i++)m.step(.025,idle);
+  assert.ok(front.hp<front.maxHp);
+  assert.equal(next.hp<next.maxHp,id==='flare');
+  assert.equal(back.hp,back.maxHp);
+ }
+});
+test('boss warning and blast share the same centre while the player moves',()=>{
+ const m=new GameModel();
+ m.stageTime=245;m.bossPulse=1.01;
+ m.step(.025,idle);
+ const warning=m.fx.find(f=>f.kind==='warn')!;
+ for(let i=0;i<40;i++)m.step(.025,{x:-1,y:1});
+ const blast=m.fx.find(f=>f.kind==='burst'&&f.r===155)!;
+ assert.equal(blast.x,warning.x);assert.equal(blast.y,warning.y);
+});
