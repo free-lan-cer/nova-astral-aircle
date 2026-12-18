@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
-test('title, movement, XP choice, circle gate, pause and boss',async({page},testInfo)=>{
- const capture=async(name:string)=>page.locator('#arena').screenshot({path:testInfo.outputPath(name+'.png')});
+test('campaign, movement, passive, evolution, pause and retry',async({page},testInfo)=>{
+ test.setTimeout(60000);
+ const capture=async(name:string)=>page.locator('.shell').screenshot({path:testInfo.outputPath(name+'.png')});
  const errors:string[]=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.goto('/?harness=1');await expect(page.getByRole('button',{name:'전투 시작'})).toBeEnabled();
  await capture('title');
@@ -14,16 +15,57 @@ test('title, movement, XP choice, circle gate, pause and boss',async({page},test
  expect(await page.evaluate(()=> (window as any).__NOVA_HARNESS__.snapshot().camera.x)).toBeGreaterThan(start.camera.x);
  await page.evaluate(()=> (window as any).__NOVA_HARNESS__.grantXP(20));await expect(page.locator('#upgrade')).toBeVisible();await expect(page.locator('.choice')).toHaveCount(3);
  await capture('upgrade');
- await page.locator('.choice').first().click();await expect(page.locator('#upgrade')).toBeHidden();await expect(page.locator('#level')).toHaveText('LV. 2');
- await page.evaluate(()=> (window as any).__NOVA_HARNESS__.setTime(150));await expect(page.locator('#circle')).toContainText('3서클');await expect(page.locator('#awaken')).toBeEnabled();
+ await page.locator('.choice').filter({hasText:'패시브'}).click();
+ await expect(page.locator('#passives .passive')).toHaveCount(1);
+ await expect(page.locator('#spells .empty-slot')).toHaveCount(4);
+ await expect(page.locator('#level')).toHaveText('LV. 2');
+ await expect(page.locator('#awaken')).toBeDisabled();
+ // Grant one level at a time, advancing the combat clock past the choice cooldown.
+ for(let lv=2;lv<8;lv++){
+   await page.evaluate(level=>{
+     const api=(window as any).__NOVA_HARNESS__;
+     api.setTime(level*8);
+     api.grantXP(20+30*(level-1));
+   },lv);
+   await page.locator('.choice').first().click();
+ }
+ await expect(page.locator('#awaken')).toBeEnabled();
  await page.keyboard.press('q');await expect(page.locator('#awaken')).toBeDisabled();
  await page.keyboard.press('Escape');await expect(page.locator('#pause-panel')).toBeVisible();await capture('pause');await page.getByRole('button',{name:'계속하기',exact:true}).last().click();await expect(page.locator('#pause-panel')).toBeHidden();
- await page.evaluate(()=> (window as any).__NOVA_HARNESS__.setTime(245));await expect(page.locator('#boss-meter')).toBeVisible();
- await page.evaluate(()=> (window as any).__NOVA_HARNESS__.setTime(300));
- await expect(page.locator('#result')).toBeVisible();
+ for(let lv=8;lv<=22;lv++){
+   await page.evaluate(level=>{
+     const api=(window as any).__NOVA_HARNESS__;
+     api.setTime(level*8);
+     api.grantXP(20+30*(level-1));
+   },lv);
+   const evolution=page.locator('.choice.evolution');
+   if(await evolution.count()){
+     await capture('evolution');
+     await evolution.click();
+     break;
+   }
+   await page.locator('.choice').first().click();
+ }
+ await expect(page.locator('.spell.evolved')).toHaveCount(1);
+ await expect(page.locator('#spells > *')).toHaveCount(5);
+ for(let stage=0;stage<5;stage++){
+   await expect(page.locator('#stage-number')).toContainText('STAGE '+(stage+1));
+   await page.evaluate(()=> (window as any).__NOVA_HARNESS__.setTime(245));
+   await expect(page.locator('#boss-meter')).toBeVisible();
+   await capture('stage'+(stage+1));
+   await page.evaluate(()=>{
+     const api=(window as any).__NOVA_HARNESS__;
+     api.defeatBoss();api.setTime(300);
+   });
+ }
+ await expect(page.locator('#result-title')).toHaveText('모든 스테이지 클리어');
  await capture('result');
  await page.locator('#retry').click();
  await expect(page.locator('#level')).toHaveText('LV. 1');
  await expect(page.locator('#boss-meter')).toBeHidden();
+ await expect(page.locator('#stage-name')).toHaveText('별의 성소');
+ await expect(page.locator('.passive')).toHaveCount(0);
+ await page.evaluate(()=> (window as any).__NOVA_HARNESS__.setTime(300));
+ await expect(page.locator('#result-info')).toContainText('시간 내 보스 격파 실패');
  expect(errors).toEqual([]);
 });

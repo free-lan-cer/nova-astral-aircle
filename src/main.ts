@@ -1,33 +1,87 @@
 import Phaser from 'phaser';
-import { asset,ASSET_KEYS,CIRCLES,STAGES,GROWTH,SPELLS,W,H,type UpgradeId,type SpellId } from './data.ts';
+import { asset,ASSET_KEYS,STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
 import { GameModel,type Enemy } from './sim.ts';
 import './style.css';
+
 const root=document.querySelector<HTMLDivElement>('#app')!;
+const timeText=(t:number)=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
+const unlockText='LV. '+GROWTH.awakenLevel+'에서 해금';
 root.innerHTML=`
-<header class="top"><div class="brand"><span class="brand-mark">✦</span><span>NOVA <small>ASTRAL CIRCLE</small></span></div><div class="top-actions"><button id="sound" aria-label="소리 전환">소리 켜기</button><button id="pause" disabled>일시정지</button></div></header>
+<header class="top">
+  <div class="brand"><span class="brand-mark">✦</span>NOVA</div>
+  <div class="top-actions"><button id="sound" aria-label="소리 전환">소리 켜기</button><button id="pause" disabled>일시정지</button></div>
+</header>
 <main class="shell">
   <div class="hud" aria-live="off">
-    <div class="hud-avatar"><img src="${asset('portraits/lyra.webp')}" alt="리라"><div><div class="eyebrow">리라 · 별빛 마법사</div><b id="circle">1서클 · 점화</b></div></div>
-    <div class="progresses"><div class="bar-label"><span>HP</span><span id="hp-number">100 / ${GROWTH.first}0</span></div><div class="track"><div class="hp-fill" id="hp-bar"></div></div><div class="bar-label"><span id="level">LV. 1</span><span id="xp-number">0 / 10</span></div><div class="track"><div class="xp-fill" id="xp-bar"></div></div></div>
-    <div class="hud-stat"><span>생존 시간</span><strong id="timer">00:00</strong></div>
+    <div class="hud-avatar">
+      <img src="${asset('portraits/lyra.webp')}" alt="리라">
+      <div><div class="eyebrow">별빛 마법사 리라</div><b id="level">LV. 1</b></div>
+    </div>
+    <div class="progresses">
+      <div class="bar-label"><span>HP</span><span id="hp-number">100 / 100</span></div>
+      <div class="track"><div class="hp-fill" id="hp-bar"></div></div>
+      <div class="bar-label"><span>XP</span><span id="xp-number">0 / ${GROWTH.first}</span></div>
+      <div class="track"><div class="xp-fill" id="xp-bar"></div></div>
+    </div>
+    <div class="route">
+      <div class="eyebrow" id="stage-number"></div>
+      <strong id="stage-name"></strong>
+      <div id="stage-progress">${STAGES.map(stage=>`<span title="${stage.name}"></span>`).join('')}</div>
+    </div>
+    <div class="hud-stat">
+      <span>스테이지 시간</span><strong id="timer">00:00</strong><small id="stage-limit"></small>
+    </div>
     <div class="hud-stat"><span>격파</span><strong id="kills">0</strong></div>
   </div>
   <div class="arena" id="arena">
     <div id="game"></div>
-    <div class="arena-tag"><span class="gem">✧</span> <span id="stage-name">1 · ${STAGES[0].name}</span> <span class="sub" id="stage-limit"></span></div>
     <div class="fps" id="fps"></div>
     <div class="notifications" id="notifications" role="status"></div>
-    <div class="boss-meter" id="boss-meter" hidden><span>일식의 파수자</span><div class="track"><div id="boss-hp"></div></div></div>
+    <div class="boss-meter" id="boss-meter" hidden><span id="boss-name"></span><div class="track"><div id="boss-hp"></div></div></div>
     <section class="overlay title-overlay" id="title">
-      <div class="title-copy"><span class="title-kicker">별빛 마법사 · 리라</span><h1>NOVA<span>ASTRAL CIRCLE</span></h1><p>흩어진 별의 힘을 모아 서클을 개방하고,<br>일식의 파수자로부터 성소를 지켜라.</p><div class="title-meta">${STAGES[0].duration/60}분 생존 <span>·</span> 1–3서클 <span>·</span> 마법 융합</div><button class="primary" id="start">전투 시작 <span>✦</span></button><div class="how">WASD / 방향키 이동　·　자동 시전　·　Q 각성</div><div class="record" id="best-score"></div></div>
-      <div class="title-art"><img src="${asset('portraits/lyra.webp')}" alt="오리지널 별빛 마법사 리라"></div>
+      <div class="title-copy">
+        <span class="title-kicker">별빛 마법사 · 리라</span>
+        <h1>NOVA</h1>
+        <p>마법을 골라 진화시키고 패시브로 힘을 더하세요.<br>각 전장에서 보스를 쓰러뜨리고 끝까지 살아남으세요.</p>
+        <div class="title-meta">스테이지 ${STAGES.length}개 <span>·</span> 각 ${STAGES[0].duration/60}분 <span>·</span> 공격 마법 최대 ${MAX_SPELLS}개</div>
+        <ol class="journey">${STAGES.map(stage=>`<li><img src="${asset(stage.map)}" alt="">${stage.name}</li>`).join('')}</ol>
+        <button class="primary" id="start">전투 시작 <span>✦</span></button>
+        <div class="how">WASD / 방향키 이동　·　자동 시전　·　Q 별의 축복</div>
+        <div class="record" id="best-score"></div>
+      </div>
+      <div class="title-art"><img src="${asset('portraits/lyra.webp')}" alt="별빛 마법사 리라"></div>
     </section>
-    <section class="overlay choice-overlay" id="upgrade" hidden><div class="panel"><div class="eyebrow">레벨 업</div><h2>강화 선택</h2><p id="upgrade-context"></p><div class="choice-grid" id="choices"></div><span class="how">숫자 1–3 키로 선택</span></div></section>
-    <section class="overlay" id="pause-panel" hidden><div class="panel small"><h2>일시정지</h2><p>전투 시간은 흐르지 않아.</p><button class="primary" id="resume">계속하기</button><button class="secondary" id="quit">타이틀</button></div></section>
-    <section class="overlay" id="result" hidden><div class="panel small"><div class="eyebrow">성소의 기록</div><h2 id="result-title"></h2><p id="result-info"></p><button class="primary" id="retry">다시 도전</button><button class="secondary" id="back-title">타이틀로</button></div></section>
+    <section class="overlay choice-overlay" id="upgrade" hidden>
+      <div class="panel">
+        <div class="eyebrow">레벨 업</div><h2>강화 선택</h2><p id="upgrade-context"></p>
+        <div class="choice-grid" id="choices"></div><span class="how" id="choice-help"></span>
+      </div>
+    </section>
+    <section class="overlay" id="pause-panel" hidden>
+      <div class="panel small">
+        <h2>일시정지</h2><p id="pause-info"></p>
+        <button class="primary" id="resume">계속하기</button><button class="secondary" id="quit">타이틀</button>
+      </div>
+    </section>
+    <section class="overlay" id="result" hidden>
+      <div class="panel small">
+        <div class="eyebrow" id="result-stage"></div><h2 id="result-title"></h2><p id="result-info"></p>
+        <button class="primary" id="retry">다시 도전</button><button class="secondary" id="back-title">타이틀로</button>
+      </div>
+    </section>
   </div>
-  <div class="bottom"><div class="deck"><span class="eyebrow">사용 중인 마법</span><div id="spells" class="spell-row"></div></div><div class="awakening"><button id="awaken" disabled><span class="key">Q</span><span><b>별의 축복</b><small id="awaken-status">3서클에서 해금</small></span></button></div></div>
-  <footer>키보드 전용 초기 버전 <span>·</span> 자동 공격 <span>·</span> 경험치 결정 흡수 <span>·</span> ESC 일시정지</footer>
+  <div class="bottom">
+    <div class="deck">
+      <div class="eyebrow">공격 마법 <span id="slot-count"></span></div>
+      <div id="spells" class="spell-row"></div>
+    </div>
+    <div class="traits">
+      <div class="eyebrow">패시브</div>
+      <div id="passives"></div>
+    </div>
+    <div class="awakening"><button id="awaken" disabled><span class="key">Q</span><span><b>별의 축복</b><small id="awaken-status">${unlockText}</small></span></button></div>
+  </div>
+  <footer>마법 레벨 5 달성 후 진화 가능 <span>·</span> 결정으로 경험치 획득 <span>·</span> ESC 일시정지</footer>
 </main>`;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const btn=(id:string)=>el<HTMLButtonElement>(id);
@@ -45,7 +99,10 @@ function start(){
  if(!scene)return;
  model=new GameModel();lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
 }
-function toTitle(){started=false;model=null;keys.clear();scene?.resetVisuals();updateMusic();show('title',true);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=true;btn('awaken').disabled=true;renderBest()}
+function toTitle(){
+ started=false;model=null;keys.clear();scene?.resetVisuals();updateMusic();
+ show('title',true);renderBest();paintUI(true);
+}
 function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true);keys.clear()}}
 function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();paintUI(true)}}
 function awaken(){if(model?.awaken())paintUI(true)}
@@ -59,38 +116,129 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{keys.clear();if(model?.phase==='playing')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&model?.phase==='playing')pause()});
-const timeText=(t:number)=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
-let lastChoice='',lastDeck='',lastPhase='',lastNotice='';let noticeTime=-100;
-const SUPPORT={heal:{name:'별빛 회복',description:'체력을 40 회복한다.'},vigor:{name:'별빛 갑옷',description:'최대 체력과 현재 체력 +20.'},haste:{name:'바람걸음',description:'이동 속도 +22 (상한 390).'}} as const;
-function paintUI(force=false){
- if(!model)return;const m=model,p=m.player;
- el('circle').textContent=m.circle+'서클 · '+CIRCLES[m.circle-1].title;el('level').textContent='LV. '+m.level;el('timer').textContent=timeText(m.stageTime);el('kills').textContent=String(m.kills);
- el('hp-number').textContent=Math.ceil(p.hp)+' / '+p.maxHp;el('hp-bar').style.width=(100*p.hp/p.maxHp)+'%';
- el('xp-number').textContent=m.xp+' / '+m.xpNeed;el('xp-bar').style.width=Math.min(100,100*m.xp/m.xpNeed)+'%';
- btn('awaken').disabled=!(m.awakened&&m.awakenCooldown<=0&&m.phase==='playing');el('awaken-status').textContent=!m.awakened?'3서클에서 해금':m.awakenCooldown>0?Math.ceil(m.awakenCooldown)+'초 후 준비':'사용 가능';
- show('boss-meter',!!m.boss);el('boss-hp').style.width=(m.boss?100*m.boss.hp/m.boss.maxHp:0)+'%';
- const deck=JSON.stringify(m.spells);
- if(deck!==lastDeck||force){lastDeck=deck;el('spells').innerHTML=Object.entries(m.spells).map(([id,lv])=>`<div class="spell" title="${SPELLS[id as SpellId].name}"><img src="${asset('icons/'+id+'.png')}" alt=""><span>${SPELLS[id as SpellId].name}<b>Lv.${lv}</b></span></div>`).join('')}
- const n=m.notices.at(-1)??'';
- if(n!==lastNotice){lastNotice=n;noticeTime=m.time;el('notifications').textContent=n}el('notifications').classList.toggle('visible',!!n&&m.time-noticeTime<4);
- const choice=m.options.join(',');
- if(m.phase==='upgrade'&&(lastChoice!==choice||force||lastPhase!=='upgrade')){
-  lastChoice=choice;el('upgrade-context').textContent='LV. '+(m.level+1)+' · '+m.circle+'서클';
-  el('choices').replaceChildren(...m.options.map((id,i)=>{
-   const spell=id in SPELLS?SPELLS[id as SpellId]:null;
-   const info=spell??SUPPORT[id as keyof typeof SUPPORT];const b=document.createElement('button');b.className='choice';b.innerHTML=`<span class="choice-key">${i+1}</span><img src="${asset('icons/'+id+'.png')}" alt=""><span class="choice-name">${info.name}</span><span class="choice-tier">${spell?spell.circle+'서클 · '+((m.spells[id as SpellId]??0)+1)+'레벨':'공통 특성'}</span><span class="choice-desc">${info.description}</span>`;b.onclick=()=>select(id);return b
-  }));
- }
- show('upgrade',m.phase==='upgrade');show('pause-panel',m.phase==='paused');show('result',m.phase==='won'||m.phase==='lost');
- btn('pause').disabled=m.phase!=='playing'&&m.phase!=='paused';btn('pause').textContent=m.phase==='paused'?'계속하기':'일시정지';
- if((m.phase==='won'||m.phase==='lost')&&(lastPhase!==m.phase||force)){
-   el('result-title').textContent=m.phase==='won'?'성소 방어 성공':'별빛이 잠들다';
-   el('result-info').textContent=timeText(m.time)+' 생존 · '+m.kills+' 격파 · '+m.circle+'서클 · LV. '+m.level+(m.phase==='lost'&&m.stageTime>=m.stage.duration?' · 제한 시간 내 보스 격파 실패':'');
-   if(m.kills>best){best=m.kills;try{localStorage.setItem('nova-best-kills',String(best))}catch{}}
-   music?.stop();
- }
- lastPhase=m.phase;
+let lastPhase='',lastNotice='',noticeTime=-100;
+function icon(key:string){
+  const extension=key in PASSIVES&&key!=='vigor'&&key!=='haste'?'.svg':'.png';
+  return `<img src="${asset('icons/'+key+extension)}" alt="">`;
 }
+
+function renderLoadout(m:GameModel){
+  const spells=Object.keys(m.spells) as SpellId[];
+  el('slot-count').textContent=spells.length+' / '+MAX_SPELLS;
+  el('spells').innerHTML=Array.from({length:MAX_SPELLS},(_,slot)=>{
+    const id=spells[slot];
+    if(!id)return `<div class="empty-slot" aria-label="빈 마법 칸 ${slot+1}"><span>✧</span></div>`;
+    const evolved=m.evolved.has(id);
+    const info=evolved?SPELLS[id].evolution:SPELLS[id];
+    const label=evolved?'✦ 진화':m.spells[id]===SPELLS[id].max?'진화 가능':'Lv. '+m.spells[id];
+    return `<div class="spell ${evolved?'evolved':''}" title="${info.name} · ${info.description}">
+      ${icon(id)}<span><span class="spell-name">${info.name}</span><b>${label}</b></span>
+    </div>`;
+  }).join('');
+  const passives=Object.keys(m.passives) as PassiveId[];
+  el('passives').innerHTML=passives.length?passives.map(id=>{
+    const passive=PASSIVES[id],level=m.passives[id];
+    return `<span class="passive" title="${passive.name} Lv. ${level} · ${passive.description}" aria-label="${passive.name} 레벨 ${level}">
+      ${icon(passive.icon)}<b>${level}</b>
+    </span>`;
+  }).join(''):'<span class="traits-empty">레벨 업 시 선택 가능</span>';
+}
+
+function choiceInfo(m:GameModel,id:UpgradeId){
+  if(id==='heal')return {icon:id,name:'별빛 회복',type:'즉시 회복',description:'체력을 최대 40 회복합니다.',bonus:'장착 칸을 쓰지 않습니다.'};
+  if(id.startsWith('evolve:')){
+    const base=id.slice('evolve:'.length) as SpellId;
+    const spell=SPELLS[base];
+    return {icon:base,...spell.evolution,type:spell.name+' 진화',bonus:'피해 +25% · 기존 칸 유지'};
+  }
+  if(id in PASSIVES){
+    const passive=PASSIVES[id as PassiveId];
+    const level=m.passives[id as PassiveId]??0;
+    return {...passive,type:'패시브 · Lv. '+(level+1)+' / '+passive.max,bonus:'공격 마법 칸을 쓰지 않습니다.'};
+  }
+  const key=id as SpellId;
+  const spell=SPELLS[key],level=m.spells[key]??0;
+  const type=level?'마법 강화 · Lv. '+level+' → '+(level+1):'새 마법 · Lv. 1';
+  const bonus=level?'기본 피해의 52% 추가':'기본 피해 '+spell.damage+' · 마법 1칸';
+  return {icon:key,name:spell.name,type,description:spell.description,bonus};
+}
+
+function renderChoices(m:GameModel){
+  const used=Object.keys(m.spells).length;
+  const later=Object.values(SPELLS).filter(spell=>spell.unlockedAt>m.level+1);
+  const next=Math.min(...later.map(spell=>spell.unlockedAt));
+  let hint='';
+  if(used===MAX_SPELLS)hint='새 마법 장착 불가';
+  else if(later.length)hint='LV. '+next+'에 '+later.filter(s=>s.unlockedAt===next).map(s=>s.name).join(' · ')+' 추가';
+  el('upgrade-context').textContent=[`LV. ${m.level+1}`,`공격 마법 ${used} / ${MAX_SPELLS}`,hint].filter(Boolean).join('　·　');
+  el('choice-help').textContent=m.options.length>1?'클릭하거나 숫자 1–'+m.options.length+' 키로 선택':'클릭하거나 숫자 1 키로 선택';
+  el('choices').replaceChildren(...m.options.map((id,i)=>{
+    const info=choiceInfo(m,id);
+    const b=document.createElement('button');
+    b.className=id.startsWith('evolve:')?'choice evolution':'choice';
+    b.innerHTML=`<span class="choice-key">${i+1}</span>${icon(info.icon)}
+      <span class="choice-name">${info.name}</span><span class="choice-tier">${info.type}</span>
+      <span class="choice-desc">${info.description}</span><span class="choice-gain">${info.bonus}</span>`;
+    b.onclick=()=>select(id);
+    return b;
+  }));
+}
+
+function renderStage(m:GameModel){
+  el('stage-number').textContent='STAGE '+(m.stageIndex+1)+' / '+m.stages.length;
+  el('stage-name').textContent=m.stage.name;
+  el('stage-limit').textContent=' / '+timeText(m.stage.duration);
+  el('boss-name').textContent=m.stage.bossName;
+  Array.from(el('stage-progress').children).forEach((item,index)=>{
+    item.className=index<m.stageIndex||m.phase==='won'?'cleared':index===m.stageIndex?'current':'';
+  });
+}
+
+function paintUI(force=false){
+  const m=model??new GameModel(),p=m.player;
+  if(force||(m.phase==='won'&&lastPhase!=='won')||lastStage!==m.stageIndex){
+    renderStage(m);
+    lastStage=m.stageIndex;
+  }
+  if(force)renderLoadout(m);
+  el('level').textContent='LV. '+m.level;
+  el('timer').textContent=timeText(m.stageTime);
+  el('kills').textContent=String(m.kills);
+  el('hp-number').textContent=Math.ceil(p.hp)+' / '+p.maxHp;
+  el('hp-bar').style.width=(100*p.hp/p.maxHp)+'%';
+  el('xp-number').textContent=m.xp+' / '+m.xpNeed;
+  el('xp-bar').style.width=Math.min(100,100*m.xp/m.xpNeed)+'%';
+  btn('awaken').disabled=!(m.awakened&&m.awakenCooldown<=0&&m.phase==='playing');
+  el('awaken-status').textContent=!m.awakened?unlockText:m.awakenCooldown>0?Math.ceil(m.awakenCooldown)+'초 후 준비':'사용 가능';
+  const boss=m.boss;
+  show('boss-meter',!!boss);
+  el('boss-hp').style.width=(boss?100*boss.hp/boss.maxHp:0)+'%';
+  const n=m.notices.at(-1)??'';
+  if(n!==lastNotice){lastNotice=n;noticeTime=m.time;el('notifications').textContent=n}
+  el('notifications').classList.toggle('visible',!!n&&m.time-noticeTime<4);
+
+  if(m.phase==='upgrade'&&(force||lastPhase!=='upgrade'))renderChoices(m);
+  show('upgrade',m.phase==='upgrade');
+  show('pause-panel',m.phase==='paused');
+  show('result',m.phase==='won'||m.phase==='lost');
+  btn('pause').disabled=!model||(m.phase!=='playing'&&m.phase!=='paused');
+  btn('pause').textContent=m.phase==='paused'?'계속하기':'일시정지';
+  if(m.phase==='paused'&&lastPhase!==m.phase){
+    el('pause-info').textContent=m.stage.name+' · '+timeText(m.stageTime)+' / '+timeText(m.stage.duration);
+  }
+  if((m.phase==='won'||m.phase==='lost')&&(lastPhase!==m.phase||force)){
+    el('result-stage').textContent=el('stage-number').textContent+' · '+m.stage.name;
+    el('result-title').textContent=m.phase==='won'?'모든 스테이지 클리어':'별빛이 잠들다';
+    const outOfTime=m.phase==='lost'&&m.stageTime>=m.stage.duration;
+    el('result-info').textContent=timeText(m.time)+' 생존 · '+m.kills+' 격파 · LV. '+m.level+(outOfTime?' · 시간 내 보스 격파 실패':'');
+    if(m.kills>best){best=m.kills;try{localStorage.setItem('nova-best-kills',String(best))}catch{}}
+    music?.stop();
+  }
+  lastPhase=m.phase;
+}
+let lastStage=-1;
+paintUI(true);
+
 class AstralScene extends Phaser.Scene {
   private hero!:Phaser.GameObjects.Image;
   private ground!:Phaser.GameObjects.Image;
@@ -111,8 +259,6 @@ class AstralScene extends Phaser.Scene {
     if(this.currentStage!==m.stageIndex){
       this.currentStage=m.stageIndex;
       this.ground.setTexture('map'+m.stageIndex).setDisplaySize(m.stage.width,m.stage.height);
-      el('stage-name').textContent='STAGE '+(m.stageIndex+1)+' · '+m.stage.name;
-      el('stage-limit').textContent='/ '+timeText(m.stage.duration);
     }
     const camera=m.camera;
     this.cameras.main.setScroll(camera.x,camera.y);
@@ -123,6 +269,9 @@ class AstralScene extends Phaser.Scene {
     for(const b of m.bullets){
       const color=SPELLS[b.spell].color;
       g.save().translateCanvas(b.x,b.y).rotateCanvas(Math.atan2(b.vy,b.vx));
+      if(m.evolved.has(b.spell)){
+        g.fillStyle(0xffe096,.58).fillTriangle(-6,-6,-46,-11,-6,-2).fillTriangle(-6,6,-46,11,-6,2);
+      }
       if(b.spell==='sunwheel'){
         g.fillStyle(0xff732c,.2).fillTriangle(-68,0,0,-22,0,22);
         g.rotateCanvas(m.time*19);
@@ -152,6 +301,9 @@ class AstralScene extends Phaser.Scene {
     }
     for(const b of m.blades){
       g.save().translateCanvas(b.x,b.y).rotateCanvas(b.angle);
+      if(m.evolved.has('orbit')){
+        g.lineStyle(2,0xa9faff,.77).beginPath().arc(-78,0,90,-.86,0).strokePath();
+      }
       g.lineStyle(12,0xffcd6a,.28).beginPath().arc(-78,0,78,-.96,0).strokePath();
       g.lineStyle(3,0xffdb86,.65).beginPath().arc(-78,0,78,-.75,0).strokePath();
       // Taper both ends of the crescent along the blade's orbit.
@@ -207,10 +359,10 @@ class AstralScene extends Phaser.Scene {
       g.restore();
     }
   }
-  private renderEnemy(e:Enemy,time:number){
+  private renderEnemy(e:Enemy,m:GameModel){
     let v=this.views.get(e.id);const size=e.kind==='eclipse'?126:e.kind==='construct'?60:49;
     if(!v){v=this.add.image(e.x,e.y,e.kind).setDepth(3).setDisplaySize(size,size);this.views.set(e.id,v)}
-    v.setPosition(e.x,e.y+Math.sin(time*5.5+e.id)*2.5);v.setTint(e.slow>0?0xa2cdff:0xffffff);
+    v.setPosition(e.x,e.y+Math.sin(m.time*5.5+e.id)*2.5);v.setTint(e.slow>0?0xa2cdff:m.stage.tint);
     if(e.kind==='eclipse'||e.hp<e.maxHp){this.dynamic.fillStyle(0x091326,.8);this.dynamic.fillRoundedRect(e.x-size*.36,e.y-size*.45,size*.72,5,2);this.dynamic.fillStyle(e.kind==='eclipse'?0xff718d:0x80cfb0);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72*e.hp/e.maxHp,4)}
   }
   update(_now:number,delta:number){
@@ -222,11 +374,11 @@ class AstralScene extends Phaser.Scene {
     }
     this.syncStage(m);
     this.dynamic.clear();const g=this.dynamic,p=m.player;
-    g.fillStyle(0x76d6ec,.13);g.fillCircle(p.x,p.y,37);g.lineStyle(2,m.circle>=3?0xffdf92:0x76d6ec,.55);g.strokeCircle(p.x,p.y,31);
-    if(m.circle>=2){g.lineStyle(1,0xffd69c,.48);g.strokeCircle(p.x,p.y,41)}
+    g.fillStyle(0x76d6ec,.13);g.fillCircle(p.x,p.y,37);g.lineStyle(2,m.awakened?0xffdf92:0x76d6ec,.55);g.strokeCircle(p.x,p.y,31);
+    if(m.evolved.size>0){g.lineStyle(1,0xffd69c,.48);g.strokeCircle(p.x,p.y,41)}
     this.hero.setVisible(true).setPosition(p.x,p.y-6+(m.phase==='playing'?Math.sin(m.time*6.67)*2:0)).setFlipX(p.facing===-1).setAlpha(p.hitCooldown>0&&Math.floor(m.time/.08)%2===0?.45:1);
     const ids=new Set(m.enemies.map(e=>e.id));for(const [id,v] of this.views)if(!ids.has(id)){v.destroy();this.views.delete(id)}
-    for(const e of m.enemies)this.renderEnemy(e,m.time);
+    for(const e of m.enemies)this.renderEnemy(e,m);
     for(const gem of m.gems){g.fillStyle(0x87f4e6,.92);g.fillTriangle(gem.x,gem.y-6,gem.x+4,gem.y,gem.x,gem.y+6);g.fillTriangle(gem.x,gem.y-6,gem.x-4,gem.y,gem.x,gem.y+6)}
     this.drawMagic(m);
     const boss=m.boss;
@@ -247,8 +399,24 @@ class AstralScene extends Phaser.Scene {
 btn('start').disabled=true;
 new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor:'#10243b',scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},render:{antialias:true,pixelArt:false},scene:AstralScene,disableContextMenu:true,audio:{disableWebAudio:false}});
 if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1'){
- const api={snapshot:()=>model?{time:model.time,camera:model.camera,stage:model.stageIndex,phase:model.phase,level:model.level,circle:model.circle,player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss}:null,
- grantXP:(n:number)=>{model?.grantXP(n);paintUI(true)},setTime:(n:number)=>{if(model){model.time=model.stageTime=n;model.step(.02,{x:0,y:0});paintUI(true)}},
- spawn:(kind:'wisp'|'construct'|'eclipse')=>model?.spawn(kind),choose:(id:UpgradeId)=>select(id)};
- Object.assign(window,{__NOVA_HARNESS__:api});
+  const api={
+    snapshot:()=>model?{
+      time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,
+      phase:model.phase,level:model.level,spells:{...model.spells},passives:{...model.passives},
+      evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss
+    }:null,
+    grantXP:(n:number)=>{model?.grantXP(n);paintUI(true)},
+    setTime:(n:number)=>{
+      if(!model||model.phase!=='playing')return;
+      model.time+=n-model.stageTime;model.stageTime=n;
+      model.step(.02,{x:0,y:0});paintUI(true);
+    },
+    defeatBoss:()=>{
+      if(!model?.boss||model.phase!=='playing')return;
+      model.boss.hp=0;model.step(.02,{x:0,y:0});paintUI(true);
+    },
+    spawn:(kind:'wisp'|'construct'|'eclipse')=>model?.spawn(kind),
+    choose:(id:UpgradeId)=>select(id)
+  };
+  Object.assign(window,{__NOVA_HARNESS__:api});
 }

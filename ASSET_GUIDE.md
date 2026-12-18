@@ -15,12 +15,17 @@
 | public/assets/icons/*.png | 96×96 주문·공통 강화 10종 | 기하 기호 기술 생성 |
 | public/assets/effects/glow.png | 128×128 RGBA | 절차적 광원 텍스처 (확장용) |
 | public/assets/audio/*.wav | 22.05kHz mono PCM, 6종 | 오실레이터 합성 |
+| public/assets/icons/*.svg | 96×96 viewBox, 추가 패시브 6종 | 직접 작성한 벡터 도형 |
+| art-source/{grove,glacier,embers,eclipse}.png | 각 1536×1024, 2~5스테이지 배경 원본 | built-in ImageGen |
+| public/assets/maps/{grove,glacier,embers,eclipse}.webp | 각 1536×1024 | 원본을 WebP 품질 0.91로 인코딩 |
 | art-source/sanctuary.png | 1536×1024 별의 성소 원본 | built-in ImageGen |
 | public/assets/maps/sanctuary.webp | 1536×1024 배경, 게임에서 2304×1536 표시 | 원본을 WebP 품질 0.91로 인코딩 |
 
 별의 성소는 한 장으로 이어지는 탑다운 야간 정원이다. 중앙 달과 나침반, 모서리 별자리, 푸른 석재와 꽃이 위치 표식이며 통과할 수 있다. 배경은 build_assets.py의 생성 대상에서 제외한다.
 
-23개 실제 배포 파일. 원본은 art-source에 보존. 리라는 단일 포즈 스프라이트 + 좌우 반전/호흡 표현. 프레임 애니메이션은 아직 없음. 신규 포즈, 일관성 검수, 정렬 작업이 다음 단계.
+2~5스테이지도 같은 시점으로 만든 단일 평면이다. 달빛 숲의 새싹, 얼어붙은 호수의 눈꽃, 잿불 유적의 불사조, 일식의 신전의 금빛 일식이 중심 표식이다. 각 배경은 캐릭터와 UI 없이 그렸으며 보스는 eclipse.png 한 장을 전장별로 색을 달리해 사용한다. 패시브 SVG와 배경 WebP는 생성 스크립트가 덮어쓰지 않는다.
+
+33개 실제 배포 파일. 원본은 art-source에 보존. 리라는 단일 포즈 스프라이트 + 좌우 반전/호흡 표현. 프레임 애니메이션은 아직 없음. 신규 포즈, 일관성 검수, 정렬 작업이 다음 단계.
 
 ## ImageGen 프롬프트 기록
 1. Character art: "Original indie fantasy action roguelite game key character art, high-quality Japanese anime illustration, portrait-oriented full body adult young woman celestial mage named Lyra, elegant silver-lavender long hair with two small teal hair ornaments, pale teal eyes, white and navy modest mage coat with gold star embroidery, layered short cape, dark boots, wand topped with a glowing golden star inside a teal crescent, confident gentle expression. Celestial blue-teal and gold palette, delicate star motif, clean designed silhouette, no text and no logos, neutral pale misty celestial background, game character design ready for reference, polished commercially original aesthetic."

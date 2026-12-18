@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/sim.ts';
 import { W,H,STAGES,type SpellId } from '../src/data.ts';
@@ -21,7 +21,8 @@ test('clear advances only when another stage exists, carrying progress and reset
  const first=STAGES[0];
  const m=new GameModel(42,[first,{...first,name:'next',width:2000}]);
  m.time=m.stageTime=first.duration-.02;
- m.spells.frost=2;
+ m.spells.frost=2;m.spells.star=5;m.evolved.add('star');m.passives.magnet=1;
+ m.level=11;
  m.step(.01,idle);
  m.boss!.hp=0;
  m.step(.025,idle);
@@ -31,7 +32,7 @@ test('clear advances only when another stage exists, carrying progress and reset
  assert.equal(m.bossSpawned,false);
  assert.equal(m.enemies.length+m.gems.length+m.bullets.length+m.fx.length,0);
  assert.equal(m.spells.frost,2);
- assert.equal(m.circle,3);
+ assert.equal(m.level,11);assert.equal(m.passives.magnet,1);assert.ok(m.evolved.has('star'));
  assert.equal(m.player.x,1000);
 });
 test('stockpiled XP cannot reopen the choice panel immediately',()=>{
@@ -118,4 +119,62 @@ test('boss warning and blast share the same centre while the player moves',()=>{
  for(let i=0;i<40;i++)m.step(.025,{x:-1,y:1});
  const blast=m.fx.find(f=>f.kind==='burst'&&f.r===155)!;
  assert.equal(blast.x,warning.x);assert.equal(blast.y,warning.y);
+});
+
+test('evolutions change blade count, projectile spread, beam count and blast reach',()=>{
+ for(const id of ['frost','orbit','gravity','prism','sunwheel'] as const){
+  const m=cast(id);
+  m.spells[id]=5;
+  m.evolved.add(id);
+  m.step(.01,idle);
+  if(id==='frost')assert.equal(m.bullets.length,9);
+  if(id==='orbit')assert.equal(m.blades.length,4);
+  if(id==='gravity')assert.equal(m.fx.filter(f=>f.kind==='rift').length,3);
+  if(id==='prism')assert.equal(m.fx.filter(f=>f.kind==='beam').length,5);
+  if(id==='sunwheel')assert.equal(m.bullets.length,2);
+ }
+ const comet=cast('flare');
+ comet.spells.flare=5;comet.evolved.add('flare');
+ comet.enemies[2].x-=100;
+ comet.enemies[1].x+=30;
+ for(let i=0;i<9;i++)comet.step(.025,idle);
+ assert.equal(comet.kills,2);
+});
+test('passive bonuses affect combat, gem reach and fractional XP without advancing during pause',()=>{
+ const m=new GameModel();
+ m.passives={regen:2,magnet:2,wisdom:5,armor:3,power:5,focus:5};
+ m.spawnTimer=100;
+ const p=m.player;
+ m.spawn('construct',{x:p.x+20,y:p.y});
+ m.gems.push({x:p.x-170,y:p.y,id:200,value:5});
+ m.step(.025,idle);
+ assert.equal(p.hp,88);
+ assert.equal(m.enemies[0].hp,35);
+ assert.ok(m.gems[0].x>p.x-170);
+ for(let i=0;i<21;i++)m.step(.025,idle);
+ assert.equal(m.enemies[0].hp,2);
+ for(let i=0;i<20;i++)m.step(.025,idle);
+ assert.equal(m.kills,1);
+ assert.equal(m.xp,19);
+ m.togglePause();
+ for(let i=0;i<201;i++)m.step(.025,idle);
+ assert.equal(p.hp,76);
+ m.togglePause();
+ for(let i=0;i<161;i++)m.step(.025,idle);
+ assert.equal(p.hp,78);
+});
+test('each stage boss telegraphs distinct danger zones, a single dodge prevents damage',()=>{
+ for(const [i,stage] of STAGES.entries()){
+   const m=new GameModel(123,[stage]);
+   m.stageTime=stage.bossAt;m.bossPulse=1.01;
+   m.step(.025,idle);
+   const warnings=m.fx.filter(f=>f.kind==='warn');
+   assert.equal(warnings.length,[1,2,5,5,8][i]);
+   m.player.x=35;m.player.y=35;
+   for(let tick=0;tick<40;tick++)m.step(.025,idle);
+   const blasts=m.fx.filter(f=>f.kind==='burst');
+   const positions=(zones:typeof m.fx)=>zones.map(({x,y,r})=>[x,y,r]);
+   assert.deepEqual(positions(blasts),positions(warnings));
+   assert.equal(m.player.hp,100);
+ }
 });
