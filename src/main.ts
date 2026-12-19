@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { asset,ASSET_KEYS,STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
-import { GameModel,type Enemy } from './sim.ts';
+import { GameModel,type Enemy,type Cue,type FX } from './sim.ts';
 import './style.css';
 
 const root=document.querySelector<HTMLDivElement>('#app')!;
@@ -42,7 +42,7 @@ root.innerHTML=`
       <div class="title-copy">
         <span class="title-kicker">별빛 마법사 · 리라</span>
         <h1>NOVA</h1>
-        <p>마법을 골라 진화시키고 패시브로 힘을 더하세요.<br>각 전장에서 보스를 쓰러뜨리고 끝까지 살아남으세요.</p>
+        <p>마법을 골라 진화시키고 패시브로 힘을 더하세요.<br>4분 안에 보스를 쓰러뜨리면 바로 다음 전장으로 이동합니다.</p>
         <div class="title-meta">스테이지 ${STAGES.length}개 <span>·</span> 각 ${STAGES[0].duration/60}분 <span>·</span> 공격 마법 최대 ${MAX_SPELLS}개</div>
         <ol class="journey">${STAGES.map(stage=>`<li><img src="${asset(stage.map)}" alt="">${stage.name}</li>`).join('')}</ol>
         <button class="primary" id="start">전투 시작 <span>✦</span></button>
@@ -79,9 +79,9 @@ root.innerHTML=`
       <div class="eyebrow">패시브</div>
       <div id="passives"></div>
     </div>
-    <div class="awakening"><button id="awaken" disabled><span class="key">Q</span><span><b>별의 축복</b><small id="awaken-status">${unlockText}</small></span></button></div>
+    <div class="awakening"><button id="awaken" disabled><img src="${asset('icons/awaken.webp')}" alt=""><span class="key">Q</span><span><b>별의 축복</b><small id="awaken-status">${unlockText}</small></span></button></div>
   </div>
-  <footer>마법 레벨 5 달성 후 진화 가능 <span>·</span> 결정으로 경험치 획득 <span>·</span> ESC 일시정지</footer>
+  <footer>마법 레벨 5 달성 후 진화 가능 <span>·</span> 결정으로 경험치 획득 <span>·</span> ESC 일시정지<br><small>Art by NOVA with VARCO 3D · Powered by VARCO Sound</small></footer>
 </main>`;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const btn=(id:string)=>el<HTMLButtonElement>(id);
@@ -89,25 +89,64 @@ let model:GameModel|null=null, scene:AstralScene|null=null, started=false, muted
 let best=0; try{best=Number(localStorage.getItem('nova-best-kills')??0)||0}catch{}
 const keys=new Set<string>();
 const pressed=(...s:string[])=>s.some(k=>keys.has(k));
-function sound(name:string){if(!muted&&scene?.sound&&scene.cache.audio.exists(name)){try{scene.sound.play(name,{volume:name==='cast'?.12:.3})}catch{}}}
-let music:Phaser.Sound.BaseSound|null=null;
-function updateMusic(){if(!scene)return;if(muted||!started){music?.stop();return}if(music?.isPlaying)return;try{music=scene.sound.add('ambient',{volume:.3,loop:true});music.play()}catch{}}
+const volumes:Record<Cue,number>={
+  star:.095,frost:.22,orbit:.13,flare:.18,gravity:.2,prism:.12,sunwheel:.15,awaken:.33,
+  collect:.13,level:.28,hit:.28,boss:.36
+};
+const lastPlayed=new Map<Cue,number>();
+function sound(name:Cue){
+  if(muted||!scene?.cache.audio.exists(name))return;
+  const interval=name==='orbit'?310:name==='collect'?140:70;
+  const now=scene.time.now;
+  if(now-(lastPlayed.get(name)??-Infinity)<interval)return;
+  lastPlayed.set(name,now);
+  const evolved=name in SPELLS&&model?.evolved.has(name as SpellId);
+  scene.sound.play(name,{volume:volumes[name],rate:evolved?1.12:1});
+}
+// Stream from the static site only after the player enables sound.
+const music=document.createElement('audio');
+music.preload='none';
+music.id='battle-music';
+root.appendChild(music);
+const tracks=['garden-1','garden-2'];
+let track=-1;
+function playTrack(index:number){
+  if(track!==index){
+    track=index;
+    music.src=asset('audio/'+tracks[track]+'.mp3');
+  }
+  music.playbackRate=model?.bossSpawned?1.08:1;
+  music.volume=model?.bossSpawned?.31:.23;
+  void music.play().catch(()=>{ /* Playback can be interrupted by pause, mute or retry. */ });
+}
+function updateMusic(){
+  if(!started||!model||model.phase==='lost'||model.phase==='won'){
+    music.pause();track=-1;return;
+  }
+  if(muted||model.phase==='paused'||document.hidden){music.pause();return}
+  playTrack(track<0?model.stageIndex%tracks.length:music.ended?(track+1)%tracks.length:track);
+}
+music.onended=()=>{
+  if(track>=0&&!muted&&model&&model.phase!=='paused'&&!document.hidden){
+    playTrack((track+1)%tracks.length);
+  }
+};
 function show(id:string,yes:boolean){el(id).hidden=!yes}
 function renderBest(){el('best-score').textContent='최고 격파 기록 · '+best}
 renderBest();
 function start(){
  if(!scene)return;
- model=new GameModel();lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
+ lastPlayed.clear();track=-1;model=new GameModel();lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
 }
 function toTitle(){
  started=false;model=null;keys.clear();scene?.resetVisuals();updateMusic();
  show('title',true);renderBest();paintUI(true);
 }
 function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true);keys.clear()}}
-function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();paintUI(true)}}
+function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();updateMusic();paintUI(true)}}
 function awaken(){if(model?.awaken())paintUI(true)}
 btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;btn('awaken').onclick=awaken;
-btn('sound').onclick=()=>{muted=!muted;btn('sound').textContent=muted?'소리 켜기':'음소거';updateMusic()};
+btn('sound').onclick=()=>{muted=!muted;if(muted)scene?.sound.stopAll();btn('sound').textContent=muted?'소리 켜기':'음소거';updateMusic()};
 document.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','q','1','2','3'].includes(k)&&started)e.preventDefault();
  if(e.repeat&&['escape','q','1','2','3'].includes(k))return;
@@ -115,10 +154,10 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{keys.clear();if(model?.phase==='playing')pause()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&model?.phase==='playing')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&model?.phase==='playing')pause();else updateMusic()});
 let lastPhase='',lastNotice='',noticeTime=-100;
 function icon(key:string){
-  const extension=key in PASSIVES&&key!=='vigor'&&key!=='haste'?'.svg':'.png';
+  const extension=key in SPELLS?'.webp':key in PASSIVES&&key!=='vigor'&&key!=='haste'?'.svg':'.png';
   return `<img src="${asset('icons/'+key+extension)}" alt="">`;
 }
 
@@ -232,7 +271,7 @@ function paintUI(force=false){
     const outOfTime=m.phase==='lost'&&m.stageTime>=m.stage.duration;
     el('result-info').textContent=timeText(m.time)+' 생존 · '+m.kills+' 격파 · LV. '+m.level+(outOfTime?' · 시간 내 보스 격파 실패':'');
     if(m.kills>best){best=m.kills;try{localStorage.setItem('nova-best-kills',String(best))}catch{}}
-    music?.stop();
+    updateMusic();
   }
   lastPhase=m.phase;
 }
@@ -245,16 +284,19 @@ class AstralScene extends Phaser.Scene {
   private currentStage=-1;
   private dynamic!:Phaser.GameObjects.Graphics;
   private views=new Map<number,Phaser.GameObjects.Image>();
-  private uiTick=0;private lastSound=0;
+  private uiTick=0;private inBossFight=false;
   constructor(){super('astral')}
-  preload(){STAGES.forEach((s,i)=>this.load.image("map"+i,asset(s.map)));for(const [key,path] of Object.entries(ASSET_KEYS))this.load.image(key,asset(path));for(const name of ['cast','collect','hit','level','boss','ambient'])this.load.audio(name,asset('audio/'+name+'.wav'))}
+  preload(){STAGES.forEach((s,i)=>this.load.image("map"+i,asset(s.map)));for(const [key,path] of Object.entries(ASSET_KEYS))this.load.image(key,asset(path));for(const name of Object.keys(volumes))this.load.audio(name,asset('audio/'+name+'.wav'))}
   create(){
     this.ground=this.add.image(0,0,'map0').setOrigin(0).setTint(0xc2d4df);
     this.dynamic=this.add.graphics().setDepth(2);
+    this.warnings=this.add.graphics().setDepth(5);
     this.hero=this.add.image(W/2,H/2,'lyra').setDepth(4).setDisplaySize(74,74);
     scene=this;this.hero.setVisible(false);btn('start').disabled=false;
   }
-  resetVisuals(){if(!this.hero)return;for(const v of this.views.values())v.destroy();this.views.clear();this.dynamic.clear();this.hero.setVisible(!!model)}
+  resetVisuals(){if(!this.hero)return;for(const v of this.views.values())v.destroy();this.views.clear();this.dynamic.clear();this.warnings.clear();
+    for(const v of this.flashes.values())v.destroy();
+    this.flashes.clear();this.hero.setVisible(!!model)}
   private syncStage(m:GameModel){
     if(this.currentStage!==m.stageIndex){
       this.currentStage=m.stageIndex;
@@ -263,6 +305,60 @@ class AstralScene extends Phaser.Scene {
     const camera=m.camera;
     this.cameras.main.setScroll(camera.x,camera.y);
     el('arena').classList.toggle('near-top',m.player.y-camera.y<85);
+  }
+  private flashes=new Map<FX,Phaser.GameObjects.Image>();
+  private warnings!:Phaser.GameObjects.Graphics;
+  private drawImpacts(m:GameModel){
+    // Warnings must remain visible over sprites and player effects.
+    this.warnings.clear();
+    for(const [f,image] of this.flashes){
+      if(!m.fx.includes(f)){image.destroy();this.flashes.delete(f)}
+    }
+    for(const f of m.fx){
+      const a=f.life/f.maxLife,t=1-a;
+      if(f.kind==='warn'){
+        this.warnings.fillStyle(0xef3059,.12+.12*t).fillCircle(f.x,f.y,f.r)
+          .lineStyle(6,0x531733,.8).strokeCircle(f.x,f.y,f.r)
+          .lineStyle(3,f.color,1).strokeCircle(f.x,f.y,f.r)
+          .lineStyle(2,0xffebcb,.9).strokeCircle(f.x,f.y,f.r*t);
+        continue;
+      }
+      if(!f.spell)continue;
+      const g=this.dynamic,r=f.r,c=f.color;
+      let flash=this.flashes.get(f);
+      if(!flash){
+        flash=this.add.image(f.x,f.y,'impact').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
+        this.flashes.set(f,flash);
+      }
+      const size=r*(1.45+t*.9);
+      flash.setTint(c).setRotation(f.angle+t*.45).setDisplaySize(size,size).setAlpha(a*.9);
+      g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
+      if(f.spell==='orbit'||f.spell==='sunwheel'){
+        const turn=f.spell==='orbit'?1:-1;
+        g.rotateCanvas(turn*t*2);
+        for(let i=0;i<3;i++){
+          g.lineStyle(5-i,c,a*(1-i*.25)).beginPath().arc(0,0,r*(.58+.22*i),-1.2,.85).strokePath();
+        }
+      }else if(f.spell==='star'||f.spell==='prism'){
+        const colors=f.spell==='star'?[c,0xffffff,c]:[0xff86bd,0xffed85,c,0x7adfff,0xb692ff];
+        colors.forEach((color,i)=>{
+          const y=(i-(colors.length-1)/2)*r*(.12+.3*t);
+          g.fillStyle(color,a).fillTriangle(0,-3,0,3,r*(1.1+t),y);
+        });
+      }else{
+        const count=f.spell==='awaken'?16:f.spell==='frost'?5:8;
+        if(f.spell==='frost')g.rotateCanvas(-1.7);
+        for(let i=0;i<count;i++){
+          g.rotateCanvas(f.spell==='frost'?.56:Math.PI*2/count);
+          const d=f.spell==='gravity'?r*a:r*(.3+t*.7),w=f.spell==='awaken'?9:4;
+          const tip=d+(i%2?.22:.48)*r*a;
+          g.fillStyle(c,a).fillTriangle(d,-w,d,w,tip,0);
+          g.fillStyle(0xfff9e9,.9*a).fillTriangle(d,-w,d,0,tip,0);
+          if(f.spell==='flare')g.fillStyle(0xffb32c,a).fillCircle(d*1.6,0,4*a);
+        }
+      }
+      g.restore();
+    }
   }
   private drawMagic(m:GameModel){
     const g=this.dynamic;
@@ -318,6 +414,7 @@ class AstralScene extends Phaser.Scene {
       g.restore();
     }
     for(const f of m.fx){
+      if(f.kind==='warn'||(f.spell&&f.kind==='spark'))continue;
       const a=f.life/f.maxLife,r=f.r,c=f.color;
       g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
       if(f.kind==='beam'){
@@ -343,10 +440,6 @@ class AstralScene extends Phaser.Scene {
           g.rotateCanvas(Math.PI/3);
           g.fillStyle(c,a).fillTriangle(r*(1-a),-2,r*(1-a),2,r*(1.25-.72*a),0);
         }
-      }else if(f.kind==='warn'){
-        g.fillStyle(c,.15).fillCircle(0,0,r);
-        g.lineStyle(4,c,.94).strokeCircle(0,0,r);
-        g.lineStyle(2,0xffb7c9,.8).strokeCircle(0,0,r*(1-a));
       }else{
         const radius=r*(1-.35*a);
         g.lineStyle(3,c,a).strokeCircle(0,0,radius);
@@ -381,6 +474,7 @@ class AstralScene extends Phaser.Scene {
     for(const e of m.enemies)this.renderEnemy(e,m);
     for(const gem of m.gems){g.fillStyle(0x87f4e6,.92);g.fillTriangle(gem.x,gem.y-6,gem.x+4,gem.y,gem.x,gem.y+6);g.fillTriangle(gem.x,gem.y-6,gem.x-4,gem.y,gem.x,gem.y+6)}
     this.drawMagic(m);
+    this.drawImpacts(m);
     const boss=m.boss;
     if(boss){
       const cx=m.camera.x+W/2,cy=m.camera.y+H/2;
@@ -392,7 +486,12 @@ class AstralScene extends Phaser.Scene {
         g.fillStyle(0xffefec).fillTriangle(9,0,-6,-5,-6,5).restore();
       }
     }
-    if(m.sounds.length){const s=m.sounds.includes('boss')?'boss':m.sounds.includes('level')?'level':m.sounds.includes('hit')?'hit':m.sounds.includes('collect')?'collect':'cast';if(this.time.now-this.lastSound>90){sound(s);this.lastSound=this.time.now}m.sounds=[]}
+    if(this.inBossFight!==m.bossSpawned){
+      this.inBossFight=m.bossSpawned;
+      updateMusic();
+    }
+    for(const cue of new Set(m.sounds))sound(cue);
+    m.sounds.length=0;
     this.uiTick+=delta;if(this.uiTick>=80||lastPhase!==m.phase){this.uiTick=0;paintUI();el('fps').textContent=Math.round(this.game.loop.actualFps)+' FPS'}
   }
 }
@@ -402,7 +501,7 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
   const api={
     snapshot:()=>model?{
       time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,
-      phase:model.phase,level:model.level,spells:{...model.spells},passives:{...model.passives},
+      phase:model.phase,xpNeed:model.xpNeed,level:model.level,spells:{...model.spells},passives:{...model.passives},
       evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss
     }:null,
     grantXP:(n:number)=>{model?.grantXP(n);paintUI(true)},

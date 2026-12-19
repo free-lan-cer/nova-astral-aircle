@@ -60,7 +60,13 @@ p{font-size:clamp(11px,1.4cqw,16px);line-height:1.7;color:#bed2dc;margin:12px 0 
 .secondary{padding:9px 22px}
 .choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(28%,1fr));gap:12px}
 .choice{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 10px;text-align:center;background:#1b324c;border:1px solid #516d80}
-.choice img{width:44px;height:44px;border-radius:10px}
+.choice img{width:64px;height:64px;border-radius:12px;border:1px solid #90c9df88;box-shadow:0 2px 15px #62e5ff24}
+.choice.evolution img,.spell.evolved img{border:1px solid #ffdd8c;box-shadow:0 0 12px #ffc34d55}
+.awakening img{width:32px;height:32px;border:1px solid #ffd78088;border-radius:7px}
+.shell footer small{display:inline-block;margin-top:5px;font-size:10px}
+.title-copy h1{font-size:6.35cqw;margin:.8cqw 0 1.3cqw}
+.title-copy p{margin:1cqw 0 1.3cqw}
+.title-copy .how,.title-copy .record{margin-top:1cqw}
 .choice-key{position:absolute;top:8px;left:10px;color:#9db5c7;font-size:11px}
 .choice-name{font-weight:750;color:#ffebba;font-size:15px}
 .choice-tier{font-size:12px;color:#99dde0}
@@ -82,9 +88,9 @@ p{font-size:clamp(11px,1.4cqw,16px);line-height:1.7;color:#bed2dc;margin:12px 0 
 #stage-limit{font-size:12px;color:#9cb5c8;font-variant-numeric:tabular-nums}
 .arena.near-top .fps{opacity:.2}
 .boss-meter{text-shadow:0 1px 3px #000,0 0 6px #000}
-.journey{display:flex;list-style:none;gap:.65cqw;margin:0 0 2.5cqw;padding:0;width:94%}
+.journey{display:grid;grid-template-columns:repeat(5,1fr);list-style:none;gap:1cqw .65cqw;margin:0 0 1.65cqw;padding:0;width:94%}
 .journey li{flex:1;min-width:0;font-size:clamp(9px,1.02cqw,12px);text-align:center;color:#b2cedf;white-space:nowrap}
-.journey img{display:block;width:100%;aspect-ratio:1.8;object-fit:cover;border-radius:6px;border:1px solid #496079;margin-bottom:6px}
+.journey img{display:block;width:100%;aspect-ratio:2.5;object-fit:cover;border-radius:6px;border:1px solid #496079;margin-bottom:6px}
 #result-info,.choice-desc{word-break:keep-all;text-wrap:pretty}
 .choice-overlay .panel{width:min(90%,790px);padding:18px 22px}
 .choice-overlay h2{font-size:24px;margin:3px 0}
@@ -167,6 +173,7 @@ p{font-size:clamp(11px,1.4cqw,16px);line-height:1.7;color:#bed2dc;margin:12px 0 
  .choice-overlay p,.choice-overlay .how{font-size:10px;margin:2px 0}
  .bottom{padding:7px;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) auto}
  .awakening button{padding:6px;min-width:0;gap:5px}
+ .awakening img{display:none}
  .key{width:20px;height:24px}
  #passives{grid-template-columns:repeat(4,minmax(0,1fr))}
  .passive{max-width:20px}

@@ -97,7 +97,8 @@ test('rift pulls laterally inside its lane and does not move a boss',()=>{
  m.step(.01,idle);
  assert.ok(inside.y<p.y+30&&inside.hp<inside.maxHp);
  assert.equal(outside.hp,outside.maxHp);
- assert.ok(boss.y>p.y+69&&boss.hp<boss.maxHp);
+ assert.ok(boss.y>p.y+69);
+ assert.equal(boss.maxHp-boss.hp,42*3);
 });
 test('comet explodes on impact only, arrow does not splash',()=>{
  for(const id of ['flare','star'] as const){
@@ -113,7 +114,7 @@ test('comet explodes on impact only, arrow does not splash',()=>{
 });
 test('boss warning and blast share the same centre while the player moves',()=>{
  const m=new GameModel();
- m.stageTime=245;m.bossPulse=1.01;
+ m.stageTime=m.stage.bossAt;m.bossPulse=1.01;
  m.step(.025,idle);
  const warning=m.fx.find(f=>f.kind==='warn')!;
  for(let i=0;i<40;i++)m.step(.025,{x:-1,y:1});
@@ -169,7 +170,7 @@ test('each stage boss telegraphs distinct danger zones, a single dodge prevents 
    m.stageTime=stage.bossAt;m.bossPulse=1.01;
    m.step(.025,idle);
    const warnings=m.fx.filter(f=>f.kind==='warn');
-   assert.equal(warnings.length,[1,2,5,5,8][i]);
+   assert.equal(warnings.length,[1,2,5,5,8,7,9,9,11,13][i]);
    m.player.x=35;m.player.y=35;
    for(let tick=0;tick<40;tick++)m.step(.025,idle);
    const blasts=m.fx.filter(f=>f.kind==='burst');
@@ -177,4 +178,51 @@ test('each stage boss telegraphs distinct danger zones, a single dodge prevents 
    assert.deepEqual(positions(blasts),positions(warnings));
    assert.equal(m.player.hp,100);
  }
+});
+
+test('ten four-minute encounters have denser waves, stronger bosses and room to dodge',()=>{
+ assert.equal(STAGES.length,10);
+ assert.equal(new Set(STAGES.map(s=>s.map)).size,10);
+ assert.equal(new Set(STAGES.map(s=>s.pattern)).size,10);
+ const oldIntervals=[[.78,.55,.79,.58,.56,.58],[.64,.73,.62,.65,.74],[.78,.65,.74,.67,.78],[.64,.72,.95,.72,.78],[.75,.8,.86,.78,.81]];
+ for(const [i,s] of STAGES.entries()){
+   assert.equal(s.duration,240);
+   assert.ok(s.bossAt<=200&&s.bossAt>=190&&s.wavesEnd<=240);
+   assert.ok(s.bossHp>([1550,3400,5100,6900,9400][i]??STAGES[i-1].bossHp));
+   assert.equal(s.waves.at(-1)?.at,s.bossAt);
+   for(const [j,wave] of s.waves.entries()){
+     assert.ok(wave.interval>0&&wave.count>0);
+     if(i<5){
+       const ratio=oldIntervals[i][j]/wave.interval;
+       assert.ok(ratio>=1.5&&ratio<=2);
+     }
+   }
+ }
+});
+test('each attack and awakening queues its own cue, including contact with the orbit',()=>{
+ for(const id of ['star','frost','orbit','gravity','prism','flare','sunwheel'] as const){
+   const m=cast(id);
+   m.step(.01,idle);
+   assert.ok(m.sounds.includes(id),id);
+   for(let i=0;i<20&&!m.fx.some(f=>f.spell===id);i++)m.step(.025,idle);
+   assert.ok(m.fx.some(f=>f.spell===id),id+' impact');
+ }
+ const m=new GameModel();
+ m.level=8;m.awaken();
+ assert.ok(m.sounds.includes('awaken'));
+ assert.ok(m.fx.some(f=>f.spell==='awaken'));
+});
+
+test('an approaching boss gets the first arrow and central beam, even with closer enemies',()=>{
+ const m=new GameModel();
+ m.spawnTimer=10;m.bossSpawned=true;
+ m.spells={star:1,prism:1};
+ const {x,y}=m.player;
+ m.spawn('construct',{x,y:y+120});
+ m.spawn('eclipse',{x:x+430,y});
+ const boss=m.boss!;
+ m.step(.025,idle);
+ assert.equal(m.bullets[0].target,boss.id);
+ assert.ok(boss.hp<boss.maxHp);
+ assert.ok(boss.x<x+428);
 });

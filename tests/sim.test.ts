@@ -37,5 +37,21 @@ test('passive levels are separate, capped and reset with a new run',()=>{
  assert.deepEqual(new GameModel().passives,{});
 });
 test('awakening unlock and cooldown',()=>{const m=new GameModel();assert.equal(m.awaken(),false);m.level=8;m.spawn('wisp',{x:m.player.x+35,y:m.player.y});assert.ok(m.awaken());assert.ok(m.enemies[0].hp<0);assert.equal(m.awaken(),false)});
-test('boss and terminal states',()=>{const m=new GameModel();m.time=m.stageTime=244.99;m.step(.06,{x:0,y:0});assert.ok(m.boss);assert.equal(m.bossSpawned,true);m.boss!.hp=0;m.step(.02,{x:0,y:0});assert.equal(m.bossDefeated,true);m.time=m.stageTime=DURATION-.01;m.step(.06,{x:0,y:0});assert.equal(m.phase,'playing');assert.equal(m.stageIndex,1);const n=new GameModel();n.time=n.stageTime=DURATION-.01;n.step(.06,{x:0,y:0});assert.equal(n.phase,'lost')});
+test('boss kill transfers immediately with XP, timeout loses and final kill wins',()=>{
+ const m=new GameModel();
+ const idle={x:0,y:0};
+ m.time=m.stageTime=m.stage.bossAt-.01;
+ m.step(.06,idle);
+ assert.ok(m.boss&&m.bossSpawned);
+ m.boss.hp=0;m.step(.02,idle);
+ assert.equal(m.phase,'playing');assert.equal(m.stageIndex,1);assert.equal(m.stageTime,0);
+ assert.ok(m.xp>=50);
+ const n=new GameModel();
+ n.time=n.stageTime=DURATION-.01;n.step(.06,idle);
+ assert.equal(n.phase,'lost');
+ const final=new GameModel(1,[STAGES[9]]);
+ final.stageTime=final.stage.bossAt;final.step(.01,idle);
+ final.boss!.hp=0;final.step(.01,idle);
+ assert.equal(final.phase,'won');
+});
 test('cap on enemy count and deterministic replay',()=>{const m=new GameModel(10),n=new GameModel(10);for(let i=0;i<250;i++){m.spawn('wisp');n.spawn('wisp')}assert.equal(m.enemies.length,190);assert.deepEqual(m.enemies,n.enemies)});

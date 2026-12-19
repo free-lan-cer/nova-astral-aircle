@@ -7,7 +7,9 @@ export interface Projectile extends Vec {
   returning:boolean;hit:Set<number>;
 }
 export interface Gem extends Vec {id:number;value:number}
+export type Cue=SpellId|'awaken'|'hit'|'collect'|'level'|'boss';
 export interface FX extends Vec {
+  spell?:SpellId|'awaken';
   r:number;color:number;life:number;maxLife:number;
   kind:'ring'|'burst'|'warn'|'beam'|'rift'|'spark';angle:number;width:number;
 }
@@ -33,7 +35,7 @@ export class GameModel {
   private xpFraction=0;
   private regenTimer=0;
   enemies:Enemy[]=[]; bullets:Projectile[]=[]; gems:Gem[]=[]; fx:FX[]=[];
-  options:UpgradeId[]=[]; notices:string[]=[]; sounds:string[]=[];
+  options:UpgradeId[]=[]; notices:string[]=[]; sounds:Cue[]=[];
   bossSpawned=false; bossDefeated=false; awakenCooldown=0; bossPulse=4;
   spawnTimer=.2; private nextId=1; private rngState:number;
   private nextChoiceAt=0;
@@ -63,15 +65,22 @@ export class GameModel {
     this.enemies=[];this.bullets=[];this.gems=[];this.fx=[];
     this.bossSpawned=this.bossDefeated=false;
     this.bossPulse=4;this.spawnTimer=.2;
-    this.notice(this.stage.name);
+    this.notice(this.stages[this.stageIndex-1].bossName+' 격파!  ·  '+this.stage.name);
   }
   random(){this.rngState=(Math.imul(this.rngState,1664525)+1013904223)>>>0;return this.rngState/4294967296}
-  get xpNeed(){return GROWTH.first+(this.level-1)*GROWTH.increment}
+  get xpNeed(){
+    const n=this.level-1;
+    return Math.round(GROWTH.first+n*GROWTH.increment+n*n*GROWTH.curve);
+  }
   get boss(){return this.enemies.find(e=>e.kind==='eclipse')}
   get awakened(){return this.level>=GROWTH.awakenLevel}
   notice(s:string){this.notices.push(s);if(this.notices.length>5)this.notices.shift()}
-  pushFX(x:number,y:number,r:number,color:number,life=.34,kind:FX['kind']='ring',angle=0,width=0){
-    if(this.fx.length<90)this.fx.push({x,y,r,color,life,maxLife:life,kind,angle,width});
+  pushFX(x:number,y:number,r:number,color:number,life=.34,kind:FX['kind']='ring',angle=0,width=0,spell?:FX['spell']){
+    if(this.fx.length<90)this.fx.push({x,y,r,color,life,maxLife:life,kind,angle,width,spell});
+  }
+  private impact(at:Vec,spell:SpellId,angle:number){
+    const evolved=this.evolved.has(spell);
+    this.pushFX(at.x,at.y,evolved?39:28,SPELLS[spell].color,evolved?.26:.19,'spark',angle,0,spell);
   }
   spawn(kind:EnemyKind, pos?:Vec){
     if(this.enemies.length>=190){
@@ -193,10 +202,10 @@ export class GameModel {
     if(this.phase!=='playing'||!this.awakened||this.awakenCooldown>0)return false;
     this.awakenCooldown=32;
     this.player.hp=Math.min(this.player.maxHp,this.player.hp+15);
-    this.pushFX(this.player.x,this.player.y,315,0xfbe8aa,.8,'burst');
+    this.pushFX(this.player.x,this.player.y,315,0xfbe8aa,.8,'burst',0,0,'awaken');
     this.pushFX(this.player.x,this.player.y,240,0x79e8ef,.65,'ring');
     for(const e of this.enemies)if(sq(e.x-this.player.x,e.y-this.player.y)<315**2)e.hp-=110;
-    this.sounds.push('level');return true;
+    this.sounds.push('awaken');return true;
   }
   get blades(){
     if(!this.spells.orbit)return [];
@@ -216,14 +225,18 @@ export class GameModel {
       if(blades.some(b=>sq(e.x-b.x,e.y-b.y)<=(SPELLS.orbit.width+ENEMIES[e.kind].radius)**2)){
         e.hp-=this.damage('orbit',level);
         e.bladeDelay=this.cooldown('orbit');
-        this.pushFX(e.x,e.y,24,SPELLS.orbit.color,.16,'spark');
+        if(!this.sounds.includes('orbit'))this.sounds.push('orbit');
+        this.impact(e,'orbit',Math.atan2(e.y-this.player.y,e.x-this.player.x));
       }
     }
   }
   private fire(id:Exclude<SpellId,'orbit'>,level:number){
     const spell=SPELLS[id],p=this.player,damage=this.damage(id,level);
     const evolved=this.evolved.has(id);
-    const target=this.nearest(p.x,p.y);
+    // Reserve the first arrow and central beam or rift for a boss in range.
+    const boss=(id==='star'||id==='prism'||id==='gravity')&&this.bossSpawned?this.boss:null;
+    const target=boss&&boss.hp>0&&sq(boss.x-p.x,boss.y-p.y)<=spell.range**2
+      ?boss:this.nearest(p.x,p.y);
     if(!target||sq(target.x-p.x,target.y-p.y)>(spell.range+ENEMIES[target.kind].radius)**2)return false;
     const aim=Math.atan2(target.y-p.y,target.x-p.x);
     if(id==='prism'||id==='gravity'){
@@ -235,7 +248,10 @@ export class GameModel {
         this.pushFX(p.x,p.y,spell.range,spell.color,id==='prism'?.24:.46,id==='prism'?'beam':'rift',angle,spell.width);
         for(const e of this.enemies){
           if(e.hp<=0||hit.has(e.id)||!sweep(p,end,e,spell.width))continue;
-          hit.add(e.id);e.hp-=damage;
+          hit.add(e.id);
+          // A boss resists displacement. Convert the pull into a crushing hit.
+          e.hp-=id==='gravity'&&e.kind==='eclipse'?damage*SPELLS.gravity.bossMultiplier:damage;
+          if(hit.size<=8)this.impact(e,id,angle);
           if(id==='prism')e.slow=Math.max(e.slow,2.2);
           else if(e.kind!=='eclipse'){
             const along=clamp((e.x-p.x)*dx+(e.y-p.y)*dy,0,spell.range);
@@ -262,7 +278,7 @@ export class GameModel {
           remaining:spell.range,damage,target:e.id,returning:false,hit:id==='frost'?volleyHits:new Set()});
       }
     }
-    if(this.sounds.length<3)this.sounds.push('cast');
+    if(!this.sounds.includes(id))this.sounds.push(id);
     return true;
   }
   private travel(b:Projectile,dt:number){
@@ -288,11 +304,11 @@ export class GameModel {
       b.hit.add(e.id);
       e.hp-=b.damage;
       if(b.spell==='frost')e.slow=Math.max(e.slow,this.evolved.has('frost')?3:1.8);
-      this.pushFX(e.x,e.y,20,spec.color,.14,'spark');
+      this.impact(e,b.spell,Math.atan2(b.vy,b.vx));
     }
     if(first){
       first.hp-=b.damage;
-      this.pushFX(first.x,first.y,28,spec.color,.18,'spark');
+      this.impact(first,b.spell,Math.atan2(b.vy,b.vx));
       if(b.spell==='flare'){
         const evolved=this.evolved.has('flare'),r=evolved?160:SPELLS.flare.blast;
         this.pushFX(first.x,first.y,r,spec.color,.32,'burst');
@@ -331,13 +347,40 @@ export class GameModel {
             const angle=i*Math.PI/3+this.stageTime*.4;
             zones.push({x:x+190*Math.cos(angle),y:y+190*Math.sin(angle),r:67});
           }
+          break;
+        case 'tide':
+          for(let i=-3;i<=3;i++)zones.push({x:x+i*113,y:y+74*Math.sin(i*1.25),r:82});
+          break;
+        case 'clock':{
+          const aim=this.stageTime*.9;
+          zones.push({x,y,r:92});
+          for(const angle of [aim,aim+Math.PI*.65]){
+            for(let i=1;i<=4;i++)zones.push({x:x+i*108*Math.cos(angle),y:y+i*108*Math.sin(angle),r:70});
+          }
+          break;
+        }
+        case 'thorns':
+          zones.push({x,y,r:95});
+          for(const d of [-202,-101,101,202])zones.push({x:x+d,y:y+d,r:80},{x:x+d,y:y-d,r:80});
+          break;
+        case 'storm':
+          for(let i=-2;i<=2;i++)zones.push({x:x+i*136,y:y+i*45,r:78},{x:x+i*136+62,y:y+i*45-180,r:78});
+          zones.push({x:boss.x,y:boss.y,r:130});
+          break;
+        case 'nova':
+          zones.push({x,y,r:100});
+          for(let i=0;i<12;i++){
+            const angle=i*Math.PI/6+this.stageTime*.5,d=i%2?270:157;
+            zones.push({x:x+d*Math.cos(angle),y:y+d*Math.sin(angle),r:i%2?82:64});
+          }
+          break;
       }
       // Keep all warnings visible even during a large simultaneous kill.
       this.fx.length=Math.min(this.fx.length,90-zones.length);
       for(const z of zones)this.pushFX(z.x,z.y,z.r,0xff718d,1,'warn');
     }
     if(this.bossPulse<=0){
-      this.bossPulse=5.5-this.stageIndex*.35;
+      this.bossPulse=Math.max(2.9,4.8-this.stageIndex*.22)-(boss.hp<boss.maxHp*.4?.35:0);
       for(const z of this.warningZones){
         this.pushFX(z.x,z.y,z.r,0xff718d,.4,'burst');
         if(sq(this.player.x-z.x,this.player.y-z.y)<z.r*z.r)this.hurt(22+this.stageIndex*2);
@@ -368,7 +411,10 @@ export class GameModel {
     for(const e of this.enemies){
       if(e.hp<=0)continue;
       const dx=p.x-e.x,dy=p.y-e.y,d=Math.max(1,length(dx,dy));e.slow=Math.max(0,e.slow-dt);
-      const speed=ENEMIES[e.kind].speed*this.stage.speed*(e.slow>0?.52:1)*(1+this.stageTime/1200);
+      const isBoss=e.kind==='eclipse';
+      const pursuit=isBoss?clamp((d-180)/320,0,1)*112:0;
+      const slow=e.slow>0?(isBoss?.8:.52):1;
+      const speed=(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*slow*(1+this.stageTime/1200);
       if((e.kind!=='eclipse'||this.bossPulse>1)&&d>ENEMIES[e.kind].radius*.7){e.x+=dx/d*speed*dt;e.y+=dy/d*speed*dt}
       if(d<ENEMIES[e.kind].radius+16)this.hurt(ENEMIES[e.kind].damage);
     }
@@ -377,7 +423,7 @@ export class GameModel {
     let obtained=0;
     for(const e of this.enemies)if(e.hp<=0){
       this.kills++;if(e.kind==='eclipse'){this.bossDefeated=true;this.fx=this.fx.filter(f=>f.kind!=='warn');this.notice(this.stage.bossName+' 격파!')}
-      if(this.gems.length<250)this.gems.push({id:this.nextId++,x:e.x,y:e.y,value:ENEMIES[e.kind].xp});
+      if(e.kind!=='eclipse'&&this.gems.length<250)this.gems.push({id:this.nextId++,x:e.x,y:e.y,value:ENEMIES[e.kind].xp});
       else obtained+=ENEMIES[e.kind].xp;
       this.pushFX(e.x,e.y,33,0x91e7f3,.28,'spark');
     }
@@ -396,7 +442,7 @@ export class GameModel {
     }
     this.fx=this.fx.filter(f=>(f.life-=dt)>0);
     if(p.hp<=0){p.hp=0;this.phase='lost';return}
-    if(this.stageTime>=this.stage.duration){this.finishStage();return}
+    if(this.bossDefeated||this.stageTime>=this.stage.duration){this.finishStage();return}
     if(this.time>=this.nextChoiceAt&&this.xp>=this.xpNeed)this.offer();
   }
 }
