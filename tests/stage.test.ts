@@ -65,7 +65,8 @@ test('forward ice shards and beams pierce along their path, not behind or beyond
 test('returning blade hits once per leg and returns to a moving player',()=>{
  const m=cast('sunwheel');m.enemies[2].x-=50;
  const e=m.enemies[0];e.hp=500;
- for(let i=0;i<45;i++)m.step(.025,{x:0,y:.1});
+ m.step(.025,{x:1,y:0});
+ for(let i=1;i<45;i++)m.step(.025,{x:0,y:.1});
  assert.equal(e.hp,500-2*36);
  assert.equal(m.bullets.length,0);
 });

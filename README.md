@@ -20,7 +20,8 @@ Node.js 24 권장. GitHub에 올리기 전에 프로젝트 폴더에서:
 http://localhost:8000 접속. index.html을 file://로 직접 열지 않는다.
 
 ### 조작
-- WASD 또는 방향키: 이동. 자동으로 마법 시전 및 가까운 결정 흡수.
+- WASD 또는 방향키로 이동하고 조준한다. 두 키를 함께 누르면 대각선으로 이동한다.
+- 이동 중에는 리라 앞의 화살표 방향으로 마법을 자동 시전한다. 이동 키를 떼면 다음 시전부터 적을 자동 조준한다. 달빛 낫과 Q는 리라를 중심으로 작동한다.
 - 강화 선택: 1/2/3 또는 마우스. 선택 중 게임 시간이 정지한다.
 - Q: 캐릭터 레벨 8부터 별의 축복 (32초 재사용 대기, 범위 피해/소량 회복).
 - ESC: 일시정지. 탭 전환 및 창 포커스 상실 시 자동 정지.
@@ -57,6 +58,7 @@ Node 24 TS strip-types 기반 순수 모델 테스트 + Playwright 브라우저 
 - src/main.ts: Phaser 화면, 입력, HUD, 소리
 - public/assets/: 검사 대상 48개, 이미지 원본은 art-source
 - scripts/build_assets.py: 원본 시트 분리 및 기술용 이미지/음향 생성 (Pillow 필요)
+- `node scripts/export-lyra.mjs`로 리라의 8방향 원화를 게임용 WebP 시트로 변환한다. Playwright Chromium 또는 CHROMIUM_PATH가 필요하다.
 - scripts/export-varco.mjs에서 VARCO 3D 플로우의 이미지 원본을 WebP로 분리한다. Playwright Chromium 또는 CHROMIUM_PATH가 필요하다.
 - dist/: 빌드, 소스 수정 후 다시 생성
 

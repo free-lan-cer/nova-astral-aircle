@@ -3,7 +3,7 @@ export interface Vec {x:number;y:number}
 export interface Enemy extends Vec {id:number;kind:EnemyKind;hp:number;maxHp:number;slow:number;bladeDelay:number}
 type Shot='star'|'frost'|'flare'|'sunwheel';
 export interface Projectile extends Vec {
-  spell:Shot;vx:number;vy:number;remaining:number;damage:number;target:number;
+  spell:Shot;vx:number;vy:number;remaining:number;damage:number;target:number|null;
   returning:boolean;hit:Set<number>;
 }
 export interface Gem extends Vec {id:number;value:number}
@@ -17,6 +17,9 @@ export type Phase='playing'|'upgrade'|'paused'|'won'|'lost';
 const length=Math.hypot;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const sq=(x:number,y:number)=>x*x+y*y;
+// Clockwise in screen coordinates, starting at east. South is the initial pose.
+const TURN=Math.PI/4;
+const facingIndex=(angle:number)=>(Math.round(angle/TURN)+8)%8;
 
 // Project the enemy centre onto a finite sweep, including the two end caps.
 function sweep(from:Vec,to:Vec,e:Enemy,width:number){
@@ -25,7 +28,7 @@ function sweep(from:Vec,to:Vec,e:Enemy,width:number){
   return sq(from.x+dx*t-e.x,from.y+dy*t-e.y)<=(width+ENEMIES[e.kind].radius)**2;
 }
 export class GameModel {
-  player={x:0,y:0,hp:100,maxHp:100,speed:245,hitCooldown:0,facing:1};
+  player={x:0,y:0,hp:100,maxHp:100,speed:245,hitCooldown:0,facing:2,steering:false,runDistance:0};
   readonly stages:readonly [Stage,...Stage[]];
   stageIndex=0; stageTime=0;
   time=0; level=1; xp=0; kills=0; phase:Phase='playing';
@@ -46,9 +49,11 @@ export class GameModel {
     this.centerPlayer();
   }
   get stage(){return this.stages[this.stageIndex]}
+  get facingAngle(){return this.player.facing*TURN}
   private centerPlayer(){
     this.player.x=this.stage.width/2;
     this.player.y=this.stage.height/2;
+    this.player.runDistance=0;
   }
   get camera(){
     return {x:clamp(this.player.x-W/2,0,this.stage.width-W),y:clamp(this.player.y-H/2,0,this.stage.height-H)};
@@ -230,15 +235,20 @@ export class GameModel {
       }
     }
   }
-  private fire(id:Exclude<SpellId,'orbit'>,level:number){
-    const spell=SPELLS[id],p=this.player,damage=this.damage(id,level);
-    const evolved=this.evolved.has(id);
-    // Reserve the first arrow and central beam or rift for a boss in range.
+  private autoTarget(id:Exclude<SpellId,'orbit'>){
+    const p=this.player,spell=SPELLS[id];
     const boss=(id==='star'||id==='prism'||id==='gravity')&&this.bossSpawned?this.boss:null;
     const target=boss&&boss.hp>0&&sq(boss.x-p.x,boss.y-p.y)<=spell.range**2
       ?boss:this.nearest(p.x,p.y);
-    if(!target||sq(target.x-p.x,target.y-p.y)>(spell.range+ENEMIES[target.kind].radius)**2)return false;
-    const aim=Math.atan2(target.y-p.y,target.x-p.x);
+    if(target&&sq(target.x-p.x,target.y-p.y)<=(spell.range+ENEMIES[target.kind].radius)**2)return target;
+  }
+  private fire(id:Exclude<SpellId,'orbit'>,level:number){
+    const spell=SPELLS[id],p=this.player,damage=this.damage(id,level);
+    const evolved=this.evolved.has(id);
+    const target=p.steering?undefined:this.autoTarget(id);
+    if(!p.steering&&!target)return false;
+    const aim=target?Math.atan2(target.y-p.y,target.x-p.x):this.facingAngle;
+    if(target)p.facing=facingIndex(aim);
     if(id==='prism'||id==='gravity'){
       const hit=new Set<number>();
       const angles=id==='prism'?(evolved?[-.62,-.31,0,.31,.62]:[-.31,0,.31]):(evolved?[-.7,0,.7]:[0]);
@@ -267,15 +277,23 @@ export class GameModel {
       const volleyHits=new Set<number>();
       const targets:number[]=[];
       for(let i=0;i<count&&this.bullets.length<150;i++){
-        const next=id==='star'&&i>0?this.nearest(p.x,p.y,targets):target;
-        const e=next&&sq(next.x-p.x,next.y-p.y)<=spell.range**2?next:target;
-        targets.push(e.id);
-        let angle=Math.atan2(e.y-p.y,e.x-p.x);
+        let angle=aim,lock:number|null=null,lateral=0;
+        if(id==='star'&&target){
+          const next=i>0?this.nearest(p.x,p.y,targets):target;
+          const e=next&&sq(next.x-p.x,next.y-p.y)<=spell.range**2?next:target;
+          targets.push(e.id);
+          lock=e.id;
+          angle=Math.atan2(e.y-p.y,e.x-p.x);
+        }else if(id==='star'){
+          // Parallel lanes keep the full volley on the chosen heading.
+          lateral=(i-(count-1)/2)*16;
+        }
         if(id==='frost')angle+=(i-(count-1)/2)*.28;
-        if(id==='sunwheel'&&evolved)angle+=i===0?0:.45;
+        if(id==='sunwheel'&&evolved)angle+=(i-(p.steering?.5:0))*.45;
         const speed=SPELLS[id].speed;
-        this.bullets.push({spell:id,x:p.x,y:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-          remaining:spell.range,damage,target:e.id,returning:false,hit:id==='frost'?volleyHits:new Set()});
+        const dx=Math.cos(angle),dy=Math.sin(angle);
+        this.bullets.push({spell:id,x:p.x-dy*lateral,y:p.y+dx*lateral,vx:dx*speed,vy:dy*speed,
+          remaining:spell.range,damage,target:lock,returning:false,hit:id==='frost'?volleyHits:new Set()});
       }
     }
     if(!this.sounds.includes(id))this.sounds.push(id);
@@ -283,7 +301,7 @@ export class GameModel {
   }
   private travel(b:Projectile,dt:number){
     const spec=SPELLS[b.spell];
-    const target=b.returning?this.player:b.spell==='star'?
+    const target=b.returning?this.player:b.spell==='star'&&b.target!==null?
       this.enemies.find(e=>e.id===b.target&&e.hp>0)??this.nearest(b.x,b.y):null;
     if(target){
       const d=length(target.x-b.x,target.y-b.y);
@@ -392,9 +410,14 @@ export class GameModel {
     if(this.phase!=='playing')return;
     dt=clamp(dt,0,.06);this.time+=dt;this.stageTime+=dt;
     const p=this.player;
+    const prevX=p.x,prevY=p.y;
     const norm=Math.max(1,length(input.x,input.y));
     p.x=clamp(p.x+input.x/norm*p.speed*dt,35,this.stage.width-35);p.y=clamp(p.y+input.y/norm*p.speed*dt,35,this.stage.height-35);
-    if(input.x!==0)p.facing=input.x<0?-1:1;
+    // Measure actual travel after clamping. A wall can stop movement without stopping aim.
+    const distance=length(p.x-prevX,p.y-prevY);
+    if(dt>0)p.runDistance=distance>0?p.runDistance+distance:0;
+    p.steering=input.x!==0||input.y!==0;
+    if(p.steering)p.facing=facingIndex(Math.atan2(input.y,input.x));
     p.hitCooldown=Math.max(0,p.hitCooldown-dt);this.awakenCooldown=Math.max(0,this.awakenCooldown-dt);
     if(this.passives.regen){
       this.regenTimer+=dt;

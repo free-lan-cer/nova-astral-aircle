@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { asset,ASSET_KEYS,STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
+import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
 import { GameModel,type Enemy,type Cue,type FX } from './sim.ts';
 import './style.css';
 
@@ -46,7 +46,7 @@ root.innerHTML=`
         <div class="title-meta">스테이지 ${STAGES.length}개 <span>·</span> 각 ${STAGES[0].duration/60}분 <span>·</span> 공격 마법 최대 ${MAX_SPELLS}개</div>
         <ol class="journey">${STAGES.map(stage=>`<li><img src="${asset(stage.map)}" alt="">${stage.name}</li>`).join('')}</ol>
         <button class="primary" id="start">전투 시작 <span>✦</span></button>
-        <div class="how">WASD / 방향키 이동　·　자동 시전　·　Q 별의 축복</div>
+        <div class="how">WASD / 방향키로 이동·조준　·　멈추면 자동 조준　·　Q 별의 축복</div>
         <div class="record" id="best-score"></div>
       </div>
       <div class="title-art"><img src="${asset('portraits/lyra.webp')}" alt="별빛 마법사 리라"></div>
@@ -147,12 +147,13 @@ function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){mo
 function awaken(){if(model?.awaken())paintUI(true)}
 btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;btn('awaken').onclick=awaken;
 btn('sound').onclick=()=>{muted=!muted;if(muted)scene?.sound.stopAll();btn('sound').textContent=muted?'소리 켜기':'음소거';updateMusic()};
+const controlKey=(e:KeyboardEvent)=>/^Key[WASDQ]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
 document.addEventListener('keydown',e=>{
- const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','q','1','2','3'].includes(k)&&started)e.preventDefault();
+ const k=controlKey(e);if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','q','1','2','3'].includes(k)&&started)e.preventDefault();
  if(e.repeat&&['escape','q','1','2','3'].includes(k))return;
  keys.add(k);if(k==='escape')pause();if(k==='q')awaken();if(model?.phase==='upgrade'&&['1','2','3'].includes(k)){const id=model.options[Number(k)-1];if(id)select(id)}
 });
-document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+document.addEventListener('keyup',e=>keys.delete(controlKey(e)));
 window.addEventListener('blur',()=>{keys.clear();if(model?.phase==='playing')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&model?.phase==='playing')pause();else updateMusic()});
 let lastPhase='',lastNotice='',noticeTime=-100;
@@ -286,12 +287,18 @@ class AstralScene extends Phaser.Scene {
   private views=new Map<number,Phaser.GameObjects.Image>();
   private uiTick=0;private inBossFight=false;
   constructor(){super('astral')}
-  preload(){STAGES.forEach((s,i)=>this.load.image("map"+i,asset(s.map)));for(const [key,path] of Object.entries(ASSET_KEYS))this.load.image(key,asset(path));for(const name of Object.keys(volumes))this.load.audio(name,asset('audio/'+name+'.wav'))}
+  preload(){
+    this.load.spritesheet('lyra',asset(LYRA_SHEET.path),{frameWidth:LYRA_SHEET.frameSize,frameHeight:LYRA_SHEET.frameSize});
+    this.load.spritesheet('lyra-run',asset(LYRA_RUN.path),{frameWidth:LYRA_RUN.frameSize,frameHeight:LYRA_RUN.frameSize});
+    STAGES.forEach((s,i)=>this.load.image('map'+i,asset(s.map)));
+    for(const [key,path] of Object.entries(ASSET_KEYS))this.load.image(key,asset(path));
+    for(const name of Object.keys(volumes))this.load.audio(name,asset('audio/'+name+'.wav'));
+  }
   create(){
     this.ground=this.add.image(0,0,'map0').setOrigin(0).setTint(0xc2d4df);
     this.dynamic=this.add.graphics().setDepth(2);
     this.warnings=this.add.graphics().setDepth(5);
-    this.hero=this.add.image(W/2,H/2,'lyra').setDepth(4).setDisplaySize(74,74);
+    this.hero=this.add.image(W/2,H/2,'lyra',2).setDepth(4).setScale(80/LYRA_SHEET.frameSize);
     scene=this;this.hero.setVisible(false);btn('start').disabled=false;
   }
   resetVisuals(){if(!this.hero)return;for(const v of this.views.values())v.destroy();this.views.clear();this.dynamic.clear();this.warnings.clear();
@@ -452,6 +459,30 @@ class AstralScene extends Phaser.Scene {
       g.restore();
     }
   }
+  private drawHero(m:GameModel){
+    const p=m.player,g=this.dynamic;
+    const running=p.runDistance>0;
+    const phase=(p.runDistance%LYRA_RUN.stride)/LYRA_RUN.stride;
+    const step=Math.floor(phase*LYRA_RUN.frames);
+    const frame=running?LYRA_RUN.rows[p.facing]*LYRA_RUN.frames+step:p.facing;
+    const texture=running?'lyra-run':'lyra';
+    if(this.hero.texture.key!==texture)this.hero.setTexture(texture,frame);
+    else if(Number(this.hero.frame.name)!==frame)this.hero.setFrame(frame);
+    this.hero.setVisible(true).setFlipX(running&&p.facing>=3&&p.facing<=5)
+      .setPosition(p.x,p.y-6)
+      .setAlpha(p.hitCooldown>0&&Math.floor(m.time/.08)%2===0?.45:1);
+
+    // The shadow stays on the ground while the boots lift during each stride.
+    const ground=p.y+28;
+    const lift=running&&step%3===2;
+    g.fillStyle(0x071325,.24).fillEllipse(p.x,ground,58,18);
+    g.fillStyle(0x020b1c,lift?.35:.64).fillEllipse(p.x,ground,lift?33:43,lift?9:12);
+    g.lineStyle(1.5,m.awakened?0xffdf92:0x76d6ec,.68).strokeEllipse(p.x,ground,56,17);
+    if(m.evolved.size)g.lineStyle(1,0xffd69c,.42).strokeEllipse(p.x,ground,66,21);
+  }
+  get displayedPose(){
+    return {sheet:this.hero.texture.key,frame:Number(this.hero.frame.name),mirrored:this.hero.flipX};
+  }
   private renderEnemy(e:Enemy,m:GameModel){
     let v=this.views.get(e.id);const size=e.kind==='eclipse'?126:e.kind==='construct'?60:49;
     if(!v){v=this.add.image(e.x,e.y,e.kind).setDepth(3).setDisplaySize(size,size);this.views.set(e.id,v)}
@@ -463,17 +494,21 @@ class AstralScene extends Phaser.Scene {
     // Sub-step large frames; background tab is paused by visibility handlers.
     if(m.phase==='playing'){
       const dx=Number(pressed('d','arrowright'))-Number(pressed('a','arrowleft')),dy=Number(pressed('s','arrowdown'))-Number(pressed('w','arrowup'));
-      let remaining=Math.min(delta/1000,.12);while(remaining>0){const dt=Math.min(remaining,.025);m.step(dt,{x:dx,y:dy});remaining-=dt}
+      let remaining=Math.min(delta/1000,.12);while(remaining>1e-9){const dt=Math.min(remaining,.025);m.step(dt,{x:dx,y:dy});remaining-=dt}
     }
     this.syncStage(m);
     this.dynamic.clear();const g=this.dynamic,p=m.player;
-    g.fillStyle(0x76d6ec,.13);g.fillCircle(p.x,p.y,37);g.lineStyle(2,m.awakened?0xffdf92:0x76d6ec,.55);g.strokeCircle(p.x,p.y,31);
-    if(m.evolved.size>0){g.lineStyle(1,0xffd69c,.48);g.strokeCircle(p.x,p.y,41)}
-    this.hero.setVisible(true).setPosition(p.x,p.y-6+(m.phase==='playing'?Math.sin(m.time*6.67)*2:0)).setFlipX(p.facing===-1).setAlpha(p.hitCooldown>0&&Math.floor(m.time/.08)%2===0?.45:1);
+    this.drawHero(m);
     const ids=new Set(m.enemies.map(e=>e.id));for(const [id,v] of this.views)if(!ids.has(id)){v.destroy();this.views.delete(id)}
     for(const e of m.enemies)this.renderEnemy(e,m);
     for(const gem of m.gems){g.fillStyle(0x87f4e6,.92);g.fillTriangle(gem.x,gem.y-6,gem.x+4,gem.y,gem.x,gem.y+6);g.fillTriangle(gem.x,gem.y-6,gem.x-4,gem.y,gem.x,gem.y+6)}
     this.drawMagic(m);
+    if(p.steering){
+      g.save().translateCanvas(p.x,p.y).rotateCanvas(m.facingAngle);
+      g.lineStyle(7,0x082235,.85).lineBetween(43,-9,56,0).lineBetween(56,0,43,9);
+      g.lineStyle(3,0x8ffcff,1).lineBetween(43,-9,56,0).lineBetween(56,0,43,9);
+      g.fillStyle(0xffedb1).fillTriangle(43,-4,49,0,43,4).restore();
+    }
     this.drawImpacts(m);
     const boss=m.boss;
     if(boss){
@@ -502,7 +537,8 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
     snapshot:()=>model?{
       time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,
       phase:model.phase,xpNeed:model.xpNeed,level:model.level,spells:{...model.spells},passives:{...model.passives},
-      evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss
+      evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss,
+      pose:scene?.displayedPose,shots:model.bullets.map(({spell,vx,vy})=>({spell,vx,vy}))
     }:null,
     grantXP:(n:number)=>{model?.grantXP(n);paintUI(true)},
     setTime:(n:number)=>{

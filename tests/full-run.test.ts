@@ -11,9 +11,17 @@ test('ten connected stages can be cleared by collecting gems and choosing real u
     assert.ok(m.choose([...m.options].sort((a,b)=>rank(a)-rank(b))[0]));
     continue;
   }
-  const p=m.player;let dx=0,dy=0;const g=m.gems.reduce<typeof m.gems[number]|null>((a,b)=>!a||Math.hypot(p.x-b.x,p.y-b.y)<Math.hypot(p.x-a.x,p.y-a.y)?b:a,null);
-  if(g){const d=Math.hypot(g.x-p.x,g.y-p.y);dx=(g.x-p.x)/Math.max(1,d);dy=(g.y-p.y)/Math.max(1,d)}else{dx=(m.stage.width/2-p.x)/200;dy=(m.stage.height/2-p.y)/200}
-  for(const e of m.enemies){const d=Math.hypot(e.x-p.x,e.y-p.y);if(d<90&&d>0){dx+=(p.x-e.x)/d*(1-d/90)*2.5;dy+=(p.y-e.y)/d*(1-d/90)*2.5}}
+  // Stop to auto-aim when drops are close enough to collect, or when fighting a boss.
+  const p=m.player;
+  let dx=0,dy=0;
+  const gem=m.gems.reduce<typeof m.gems[number]|null>((a,b)=>!a||Math.hypot(p.x-b.x,p.y-b.y)<Math.hypot(p.x-a.x,p.y-a.y)?b:a,null);
+  if(!m.boss&&gem&&Math.hypot(gem.x-p.x,gem.y-p.y)>95){
+    dx=gem.x-p.x;dy=gem.y-p.y;
+  }
+  const near=m.nearest(p.x,p.y);
+  if(near&&Math.hypot(near.x-p.x,near.y-p.y)<(near.kind==='eclipse'?92:65)){
+    dx=p.x-near.x;dy=p.y-near.y;
+  }
   // Once a warning appears, head for the nearest reachable safe spot.
   const zones=m.fx.filter(f=>f.kind==='warn');
   if(zones.some(z=>Math.hypot(z.x-p.x,z.y-p.y)<z.r+20)){
@@ -27,6 +35,11 @@ test('ten connected stages can be cleared by collecting gems and choosing real u
     }
   }
   if(m.awakened&&m.awakenCooldown<=0&&m.enemies.length>8)m.awaken();
+  // Use only directions available on a keyboard.
+  if(dx||dy){
+    const angle=Math.round(Math.atan2(dy,dx)*4/Math.PI)*Math.PI/4;
+    dx=Math.round(Math.cos(angle));dy=Math.round(Math.sin(angle));
+  }
   const stage=m.stageIndex;
   m.step(.025,{x:dx,y:dy});
   if(m.stageIndex!==stage||m.bossDefeated)clears.push(m.level);

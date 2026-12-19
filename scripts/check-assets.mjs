@@ -3,7 +3,8 @@ const spells=['star','frost','orbit','flare','gravity','prism','sunwheel','awake
 const maps=['sanctuary','grove','glacier','embers','eclipse','lagoon','clock','roses','storm','observatory'];
 const assets=[
  ...maps.map(x=>'maps/'+x+'.webp'),
- 'characters/lyra.png','enemies/wisp.png','enemies/construct.png','enemies/eclipse.png',
+ 'characters/lyra-directions.webp','characters/lyra-run.webp',
+ 'enemies/wisp.png','enemies/construct.png','enemies/eclipse.png',
  'portraits/lyra.webp','effects/glow.png','effects/impact.webp',
  ...spells.map(x=>'icons/'+x+'.webp'),
  ...['heal','vigor','haste'].map(x=>'icons/'+x+'.png'),

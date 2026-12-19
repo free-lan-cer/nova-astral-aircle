@@ -1,4 +1,34 @@
 import {test,expect} from '@playwright/test';
+test('WASD and arrow keys turn the mage and fire along all eight headings',async({page},testInfo)=>{
+ const errors:string[]=[];
+ page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto('/?harness=1');
+ await page.locator('#start').click();
+ const headings=[
+   ['d'],['ArrowDown','ArrowRight'],['s'],['ArrowLeft','ArrowDown'],
+   ['a'],['ArrowUp','ArrowLeft'],['w'],['w','d']
+ ];
+ for(const [index,keys] of headings.entries()){
+   for(const key of keys)await page.keyboard.down(key);
+   try{
+     await page.waitForFunction(i=>{
+       const {player,shots,pose}=(window as any).__NOVA_HARNESS__.snapshot();
+       const angle=i*Math.PI/4;
+       return pose.sheet==='lyra-run'&&pose.mirrored===(i>=3&&i<=5)&&
+         player.steering&&player.facing===i&&shots.some(({vx,vy}:{vx:number;vy:number})=>
+         Math.cos(angle)*vx+Math.sin(angle)*vy>Math.hypot(vx,vy)*.999);
+     },index,{timeout:5000});
+     const frame=await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().pose.frame);
+     await page.waitForFunction(previous=>(window as any).__NOVA_HARNESS__.snapshot().pose.frame!==previous,frame,{timeout:3000});
+     await page.locator('#arena').screenshot({path:testInfo.outputPath('heading-'+index+'.png')});
+   }finally{
+     for(const key of keys)await page.keyboard.up(key);
+   }
+ }
+ await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().pose.sheet)).toBe('lyra');
+ expect(errors).toEqual([]);
+});
+
 test('campaign, movement, passive, evolution, pause and retry',async({page},testInfo)=>{
  test.setTimeout(60000);
  const capture=async(name:string)=>page.locator('.shell').screenshot({path:testInfo.outputPath(name+'.png')});
