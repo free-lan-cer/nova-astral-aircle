@@ -41,7 +41,7 @@ export const home=`
             </button>`).join('')}
           </div>
         </section>
-        <div class="launch-bar"><span>드래그 또는 WASD로 이동</span><button class="primary" id="start">전투 시작 <span aria-hidden="true">→</span></button></div>
+        <div class="launch-bar"><div class="launch-state"><span id="boot-status" role="status">전장과 효과음을 준비하고 있어요.</span><progress id="boot-progress" max="100" value="0" aria-label="게임 준비 진행률"></progress></div><button class="primary" id="start" disabled aria-busy="true">전투 준비 중 · 0%</button></div>
       </div>
     </div>
   </div>

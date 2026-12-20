@@ -2,22 +2,26 @@ import type Phaser from 'phaser';
 import { SPELLS } from './data.ts';
 import type { GameModel, Vec } from './sim.ts';
 import { blastRadius, type Ultimate } from './ultimates.ts';
+import type {RenderView} from './render-view.ts';
+import {strokeArc} from './render-shapes.ts';
 
 type Graphics=Phaser.GameObjects.Graphics;
 const {cos,sin,PI}=Math;
 const tau=2*PI;
 function flare(g:Graphics,x:number,y:number,size:number,c:number,a:number){
-  g.fillStyle(c,a*.25).fillCircle(x,y,size*.75);
+  g.fillStyle(c,a*.25).fillEllipse(x,y,size*1.5,size*1.5,12);
   for(const d of [-1,1]){
     g.fillStyle(c,a).fillTriangle(x-2,y,x+2,y,x,y+size*d)
       .fillTriangle(x,y-2,x,y+2,x+size*d*.72,y);
   }
-  g.fillStyle(0xffffff,a).fillCircle(x,y,size*.21);
+  const core=size*.21;
+  g.fillStyle(0xffffff,a).fillTriangle(x-core,y,x,y-core,x+core,y).fillTriangle(x-core,y,x,y+core,x+core,y);
 }
 
 // Bright cores and tapering, offset wakes remain aligned with the velocity on return.
-export function trails(g:Graphics,m:GameModel){
+export function trails(g:Graphics,m:GameModel,view:RenderView){
   for(const b of m.bullets){
+    if(!view.contains(b.x,b.y,180))continue;
     if(b.spell==='butterfly'){
       g.save().translateCanvas(b.x,b.y).rotateCanvas(Math.atan2(b.vy,b.vx));
       for(const side of [-1,1])for(let i=1;i<=6;i++){
@@ -39,17 +43,19 @@ export function trails(g:Graphics,m:GameModel){
     const size=fire?16:b.spell==='frost'?8:10;
     const t=m.time*(fire?19:12);
     g.save().translateCanvas(b.x,b.y).rotateCanvas(Math.atan2(b.vy,b.vx));
-    for(let i=3;i>0;i--)g.fillStyle(c,.1).fillEllipse(0,0,size*i*1.8,size*i*1.5);
+    // The pooled glow sprite supplies the halo; keep the wake directional.
+    g.fillStyle(c,.18).fillTriangle(-size*5,0,0,-size,0,size);
     for(let i=0;i<(fire?9:4);i++){
       const j=i*2.4+t,tail=size*(4+2*sin(j)),shift=size*cos(j);
       const col=fire?(i%2?0xff6438:0xffc65f):i%2?c:0xd6ffff;
       g.fillStyle(col,.48).fillTriangle(0,shift,0,shift+4,-tail,shift*1.5);
-      g.fillStyle(col,.85).fillCircle(-tail,shift*1.5,1.2+i%3);
+      const dot=1.2+i%3;
+      g.fillStyle(col,.85).fillRect(-tail-dot,shift*1.5-dot,dot*2,dot*2);
     }
     if(b.spell==='sunwheel'){
       for(let i=0;i<4;i++){
         const a=m.time*19+i*PI/2;
-        g.lineStyle(5,0xff8933,.78).beginPath().arc(0,0,31,a,a+1.15).strokePath();
+        strokeArc(g.lineStyle(5,0xff8933,.78),0,0,31,a,a+1.15);
         flare(g,31*cos(a),31*sin(a),7,0xffef91,.95);
       }
     }else if(b.spell==='star'){
@@ -64,13 +70,13 @@ export function trails(g:Graphics,m:GameModel){
     g.save().translateCanvas(m.player.x,m.player.y).rotateCanvas(b.angle);
     for(let i=0;i<12;i++){
       const a=-i*.105,d=m.spellGrowth('orbit').range+11*sin(i*.52);
-      g.lineStyle(10-i*.8,i%2?0xffffd9:0xffb849,.65-i*.05)
-        .beginPath().arc(0,0,d,a-.115,a).strokePath();
+      strokeArc(g.lineStyle(10-i*.8,i%2?0xffffd9:0xffb849,.65-i*.05),0,0,d,a-.115,a);
       if(i%3===0)flare(g,d*cos(a),d*sin(a),9-i*.5,0xffedbe,.9);
     }
     g.restore();
   }
   for(const f of m.fx){
+    if(!view.effect(f))continue;
     const a=f.life/f.maxLife;
     if(f.kind==='chain'){
       const target={x:f.x+cos(f.angle)*f.r,y:f.y+sin(f.angle)*f.r};

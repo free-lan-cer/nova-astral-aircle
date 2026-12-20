@@ -1,5 +1,7 @@
 import { itemKinds,ITEMS,type Buff } from './field.ts';
 import { FieldView } from './fieldView.ts';
+import {RenderView} from './render-view.ts';
+import {strokeArc} from './render-shapes.ts';
 import { dragControl,KeyboardMovement } from './controls.ts';
 import { home,emblem } from './menu.ts';
 import { ULTIMATES,starterIds,ultimateArt,type UltimateId } from './ultimates.ts';
@@ -509,6 +511,8 @@ function paintUI(force=false){
   }
   if(m.phase!=='playing'||!model)stick.reset();
   lastPhase=m.phase;
+  // DOM controls remain responsive while the canvas loop sleeps behind menus.
+  scene?.game.loop.wake();
 }
 let lastStage=-1;
 paintUI(true);
@@ -520,9 +524,26 @@ class AstralScene extends Phaser.Scene {
   private fieldView!:FieldView;
   private dynamic!:Phaser.GameObjects.Graphics;
   private views=new Map<number,Phaser.GameObjects.Image>();
+  private shadows=new Map<number,Phaser.GameObjects.Image>();
+  private enemyPool:{sprite:Phaser.GameObjects.Image,shadow:Phaser.GameObjects.Image}[]=[];
+  private view=new RenderView();
+  private loadErrors=new Set<string>();
+  private audioFailed=false;
+  private paintedTime=-1;private paintedPhase='';
+  private compact=matchMedia('(pointer:coarse)').matches;
   private uiTick=0;private inBossFight=false;
   constructor(){super('astral')}
   preload(){
+    this.load.on('progress',(value:number)=>{
+      const percent=Math.min(99,Math.round(value*100));
+      el<HTMLProgressElement>('boot-progress').value=percent;
+      btn('start').textContent='전투 준비 중 · '+percent+'%';
+      if(percent===99)el('boot-status').textContent='리소스를 확인하고 있어요. 잠시만 기다려 주세요.';
+    });
+    this.load.on('loaderror',(file:Phaser.Loader.File)=>{
+      if(file.type==='audio')this.audioFailed=true;
+      else this.loadErrors.add(file.key);
+    });
     this.load.spritesheet('walk',asset('enemies/walk.webp'),{frameWidth:192,frameHeight:192});
     for(const key of [...itemKinds,'butterfly'])this.load.image(key,asset('icons/'+key+'.webp'));
     this.load.spritesheet('lyra',asset(LYRA_SHEET.path),{frameWidth:LYRA_SHEET.frameSize,frameHeight:LYRA_SHEET.frameSize});
@@ -536,6 +557,9 @@ class AstralScene extends Phaser.Scene {
     for(const name of cues)this.load.audio(name,asset('audio/'+name+'.wav'));
   }
   create(){
+    const shadow=this.make.graphics({x:0,y:0});
+    shadow.fillStyle(0x02091c,1).fillEllipse(32,12,64,24,20);
+    shadow.generateTexture('enemy-shadow',64,24);shadow.destroy();
     this.ground=this.add.image(0,0,'map0').setOrigin(0).setTint(0xc2d4df);
     this.fieldView=new FieldView(this);
     this.dynamic=this.add.graphics().setDepth(2);
@@ -544,25 +568,44 @@ class AstralScene extends Phaser.Scene {
     this.sound.setVolume(gain.sfx);
     new ResizeObserver(()=>this.resizeView()).observe(el('game'));
     this.resizeView();
-    scene=this;this.hero.setVisible(false);btn('start').disabled=false;
+    scene=this;this.hero.setVisible(false);
+    el<HTMLProgressElement>('boot-progress').value=100;
+    el('boot-progress').hidden=true;
+    btn('start').setAttribute('aria-busy','false');
+    btn('start').disabled=false;
+    if(this.loadErrors.size){
+      el('boot-status').textContent='리소스를 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
+      btn('start').textContent='다시 불러오기';
+      btn('start').onclick=()=>location.reload();
+    }else{
+      el('boot-status').textContent=this.audioFailed?'준비 완료 · 일부 효과음을 불러오지 못했어요.':'준비 완료 · 드래그 또는 WASD로 이동';
+      btn('start').innerHTML='전투 시작 <span aria-hidden="true">→</span>';
+    }
+    this.game.loop.sleep();
   }
   private resizeView(){
     const {clientWidth:w,clientHeight:h}=el('game');
     if(!w||!h)return;
     const ratio=Math.min((w/h>2?1500:1280)/w,1160/h);
     const width=Math.round(w*ratio),height=Math.round(h*ratio);
-    if(width!==this.scale.width||height!==this.scale.height)this.scale.resize(width,height);
+    if(width!==this.scale.width||height!==this.scale.height){this.scale.resize(width,height);this.paintedTime=-1;this.game.loop.wake()}
   }
-  resetVisuals(){if(!this.hero)return;for(const v of this.views.values())v.destroy();this.views.clear();this.fieldView.clear();this.dynamic.clear();this.warnings.clear();
-    for(const v of this.flashes.values())v.destroy();
+  private releaseEnemy(id:number){
+    const sprite=this.views.get(id)!,shadow=this.shadows.get(id)!;
+    sprite.setVisible(false);shadow.setVisible(false);
+    this.enemyPool.push({sprite,shadow});this.views.delete(id);this.shadows.delete(id);
+  }
+  resetVisuals(){if(!this.hero)return;for(const id of this.views.keys())this.releaseEnemy(id);this.fieldView.clear();this.dynamic.clear();this.warnings.clear();
+    for(const v of this.flashes.values()){v.setVisible(false);this.flashPool.push(v)}
     for(const light of this.spellLights)light.setVisible(false);
-    this.flashes.clear();this.hero.setVisible(!!model)}
+    this.flashes.clear();this.paintedTime=-1;this.currentStage=-1;this.hero.setVisible(!!model)}
   private syncStage(m:GameModel){
     if(this.currentStage!==m.stageIndex){
       this.currentStage=m.stageIndex;
       this.ground.setTexture('map'+STAGES.findIndex(s=>s.map===m.stage.map)).setTint(m.stageIndex>=10?m.stage.tint:0xc2d4df).setDisplaySize(m.stage.width,m.stage.height);
     }
     m.viewWidth=this.scale.width;m.viewHeight=this.scale.height;
+    this.view.sync(m);
     const camera=m.camera;
     this.cameras.main.setScroll(camera.x,camera.y);
     el('arena').classList.toggle('near-top',m.player.y-camera.y<85);
@@ -570,8 +613,12 @@ class AstralScene extends Phaser.Scene {
   private spellLights:Phaser.GameObjects.Image[]=[];
   private drawLights(m:GameModel){
     // Share soft, additive lights between casts without allocating sprites every frame.
-    let count=0;
+    let count=0,glowCount=0;
+    let limit=this.compact?48:88;
     const light=(x:number,y:number,color:number,size:number,alpha:number,texture='glow',angle=0)=>{
+      if(!this.view.contains(x,y,size*.6))return;
+      // Budget only decorative halos. Projectile and ultimate artwork must stay visible.
+      if(texture==='glow'&&glowCount++>=limit)return;
       const v=this.spellLights[count]??=this.add.image(0,0,'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(2.5);
       if(v.texture.key!==texture)v.setTexture(texture);
       v.setVisible(true).setRotation(angle).setPosition(x,y).setTint(color).setDisplaySize(size,size).setAlpha(alpha);
@@ -594,6 +641,8 @@ class AstralScene extends Phaser.Scene {
       light(f.x+Math.cos(f.angle)*d,f.y+Math.sin(f.angle)*d,f.color,150,.8);
     }
     const u=m.activeUltimate;
+    // Reserve additional lights for the ultimate, even when projectiles fill the budget.
+    limit=glowCount+32;
     if(u){
       const color=parseInt(u.spec.color.slice(1),16);
       const t=u.age,a=Math.min(1,(u.spec.duration-t)*4);
@@ -623,14 +672,16 @@ class AstralScene extends Phaser.Scene {
     for(let i=count;i<this.spellLights.length;i++)this.spellLights[i].setVisible(false);
   }
   private flashes=new Map<FX,Phaser.GameObjects.Image>();
+  private flashPool:Phaser.GameObjects.Image[]=[];
   private warnings!:Phaser.GameObjects.Graphics;
   private drawImpacts(m:GameModel){
     // Warnings must remain visible over sprites and player effects.
     this.warnings.clear();
+    const visibleEffects=new Set(m.fx.filter(f=>this.view.effect(f)));
     for(const [f,image] of this.flashes){
-      if(!m.fx.includes(f)){image.destroy();this.flashes.delete(f)}
+      if(!visibleEffects.has(f)){image.setVisible(false);this.flashPool.push(image);this.flashes.delete(f)}
     }
-    for(const f of m.fx){
+    for(const f of visibleEffects){
       const a=f.life/f.maxLife,t=1-a;
       if(f.kind==='warn'){
         this.warnings.fillStyle(0xef3059,.12+.12*t).fillCircle(f.x,f.y,f.r)
@@ -649,7 +700,8 @@ class AstralScene extends Phaser.Scene {
       let flash=this.flashes.get(f);
       if(!flash){
         const texture=f.spell==='thunder'?'ult-storm':f.spell==='flare'||f.spell==='bomb'?'ult-meteor':f.spell==='boss'?'ult-seal':f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact';
-        flash=this.add.image(f.x,f.y,texture).setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
+        flash=this.flashPool.pop()??this.add.image(0,0,'impact').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
+        flash.setTexture(texture).setPosition(f.x,f.y).setVisible(true);
         this.flashes.set(f,flash);
       }
       const size=r*(1.45+t*.9);
@@ -676,7 +728,7 @@ class AstralScene extends Phaser.Scene {
         const turn=f.spell==='orbit'?1:-1;
         g.rotateCanvas(turn*t*2);
         for(let i=0;i<3;i++){
-          g.lineStyle(5-i,c,a*(1-i*.25)).beginPath().arc(0,0,r*(.58+.22*i),-1.2,.85).strokePath();
+          strokeArc(g.lineStyle(5-i,c,a*(1-i*.25)),0,0,r*(.58+.22*i),-1.2,.85);
         }
       }else if(f.spell==='star'||f.spell==='prism'){
         const colors=f.spell==='star'?[c,0xffffff,c]:[0xff86bd,0xffed85,c,0x7adfff,0xb692ff];
@@ -703,6 +755,7 @@ class AstralScene extends Phaser.Scene {
   private drawMagic(m:GameModel){
     const g=this.dynamic;
     for(const b of m.bullets){
+      if(!this.view.contains(b.x,b.y,160))continue;
       if(b.spell==='blade'||b.spell==='butterfly')continue;
       const color=SPELLS[b.spell].color;
       g.save().translateCanvas(b.x,b.y).rotateCanvas(Math.atan2(b.vy,b.vx));
@@ -712,7 +765,7 @@ class AstralScene extends Phaser.Scene {
       if(b.spell==='sunwheel'){
         g.fillStyle(0xff732c,.2).fillTriangle(-68,0,0,-22,0,22);
         g.rotateCanvas(m.time*19);
-        g.lineStyle(13,0xfd6628,.38).beginPath().arc(0,0,27,-1.6,1.6).strokePath();
+        strokeArc(g.lineStyle(13,0xfd6628,.38),0,0,27,-1.6,1.6);
         for(const sign of [-1,1]){
           g.fillStyle(0xff883b).fillTriangle(17,0,-21,32*sign,-3,0);
           g.fillStyle(0xffed98).fillTriangle(17,0,-21,32*sign,7,0);
@@ -740,10 +793,10 @@ class AstralScene extends Phaser.Scene {
       const orbitRadius=m.spellGrowth('orbit').range;
       g.save().translateCanvas(b.x,b.y).rotateCanvas(b.angle);
       if(m.evolved.has('orbit')){
-        g.lineStyle(2,0xa9faff,.77).beginPath().arc(-orbitRadius,0,orbitRadius+12,-.86,0).strokePath();
+        strokeArc(g.lineStyle(2,0xa9faff,.77),-orbitRadius,0,orbitRadius+12,-.86,0);
       }
-      g.lineStyle(12,0xffcd6a,.28).beginPath().arc(-orbitRadius,0,orbitRadius,-.96,0).strokePath();
-      g.lineStyle(3,0xffdb86,.65).beginPath().arc(-orbitRadius,0,orbitRadius,-.75,0).strokePath();
+      strokeArc(g.lineStyle(12,0xffcd6a,.28),-orbitRadius,0,orbitRadius,-.96,0);
+      strokeArc(g.lineStyle(3,0xffdb86,.65),-orbitRadius,0,orbitRadius,-.75,0);
       // Taper both ends of the crescent along the blade's orbit.
       for(let i=-12;i<12;i++){
         const a=i*Math.PI/24,b=(i+1)*Math.PI/24;
@@ -756,6 +809,7 @@ class AstralScene extends Phaser.Scene {
       g.restore();
     }
     for(const f of m.fx){
+      if(!this.view.effect(f))continue;
       if(f.kind==='warn'||f.kind==='chain'||(f.spell&&f.kind==='spark'))continue;
       const a=f.life/f.maxLife,r=f.r,c=f.color;
       g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
@@ -834,35 +888,43 @@ class AstralScene extends Phaser.Scene {
     const step=e.moving?Math.floor(phase*4)%4:0;
     const frame=(boss?8:spider?4:0)+step;
     let v=this.views.get(e.id);
+    if(!this.view.contains(e.x,e.y,size)){
+      v?.setVisible(false);this.shadows.get(e.id)?.setVisible(false);return;
+    }
     if(!v){
-      v=this.add.image(e.x,e.y,'walk',frame).setDepth(3).setDisplaySize(size,size);
+      const pooled=this.enemyPool.pop();
+      v=pooled?.sprite??this.add.image(0,0,'walk').setDepth(3);
+      v.setFrame(frame).setDisplaySize(size,size);
+      this.shadows.set(e.id,pooled?.shadow??this.add.image(0,0,'enemy-shadow').setDepth(1.5).setAlpha(.48));
       this.views.set(e.id,v);
     }
     if(Number(v.frame.name)!==frame)v.setFrame(frame);
     const lift=e.moving?Math.sin(phase*Math.PI*2)**2:0;
     const ground=e.y+size*(.37-lift*.019);
-    this.dynamic.fillStyle(0x02091c,.48).fillEllipse(e.x,ground,size*(.74-.11*lift),size*.22);
-    v.setPosition(e.x,e.y-size*(.05+lift*.041)).setFlipX(e.left)
+    this.shadows.get(e.id)!.setVisible(true).setPosition(e.x,ground).setDisplaySize(size*(.74-.11*lift),size*.22);
+    v.setVisible(true).setPosition(e.x,e.y-size*(.05+lift*.041)).setFlipX(e.left)
       .setTint(e.stun>0?0x73f5ff:e.slow>0?0xa2cdff:e.kind==='runner'?0xff794a:m.stage.tint);
     if(e.kind==='eclipse'||e.hp<e.maxHp){this.dynamic.fillStyle(0x091326,.8);this.dynamic.fillRoundedRect(e.x-size*.36,e.y-size*.45,size*.72,5,2);this.dynamic.fillStyle(e.kind==='eclipse'?0xff718d:0x80cfb0);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72*e.hp/e.maxHp,4)}
   }
   update(_now:number,delta:number){
-    if(!model||!started)return;const m=model;
+    if(!model||!started){this.game.loop.sleep();return}const m=model;
     const prevPulse=m.activeUltimate?.nextPulse;
     // Sub-step large frames; background tab is paused by visibility handlers.
     if(m.phase==='playing'){
       const dx=Number(pressed('d','arrowright'))-Number(pressed('a','arrowleft')),dy=Number(pressed('s','arrowdown'))-Number(pressed('w','arrowup'));
       let remaining=Math.min(delta/1000,.12);while(remaining>1e-9){const dt=Math.min(remaining,.025);m.step(dt,stick.input.x||stick.input.y?stick.input:keyboardMovement.read(dx,dy,_now));remaining-=dt}
     }
+    if(m.phase!=='playing'&&this.paintedTime===m.time&&this.paintedPhase===m.phase){this.game.loop.sleep();return}
+    this.paintedTime=m.time;this.paintedPhase=m.phase;
     this.syncStage(m);
     this.dynamic.clear();const g=this.dynamic,p=m.player;
     if(m.activeUltimate)drawUltimate(g,m.activeUltimate);
-    this.fieldView.draw(m,g);
+    this.fieldView.draw(m,g,this.view);
     this.drawHero(m);
-    const ids=new Set(m.enemies.map(e=>e.id));for(const [id,v] of this.views)if(!ids.has(id)){v.destroy();this.views.delete(id)}
+    const ids=new Set(m.enemies.map(e=>e.id));for(const id of this.views.keys())if(!ids.has(id))this.releaseEnemy(id);
     for(const e of m.enemies)this.renderEnemy(e,m);
-    for(const gem of m.gems){g.fillStyle(0x87f4e6,.92);g.fillTriangle(gem.x,gem.y-6,gem.x+4,gem.y,gem.x,gem.y+6);g.fillTriangle(gem.x,gem.y-6,gem.x-4,gem.y,gem.x,gem.y+6)}
-    trails(g,m);
+    for(const gem of m.gems){if(!this.view.contains(gem.x,gem.y,8))continue;g.fillStyle(0x87f4e6,.92);g.fillTriangle(gem.x,gem.y-6,gem.x+4,gem.y,gem.x,gem.y+6);g.fillTriangle(gem.x,gem.y-6,gem.x-4,gem.y,gem.x,gem.y+6)}
+    trails(g,m,this.view);
     this.drawMagic(m);
     this.drawLights(m);
     if(p.steering){
@@ -893,6 +955,7 @@ class AstralScene extends Phaser.Scene {
     for(const cue of new Set(m.sounds))sound(cue);
     m.sounds.length=0;
     this.uiTick+=delta;if(this.uiTick>=80||lastPhase!==m.phase){this.uiTick=0;paintUI();el('fps').textContent=Math.round(this.game.loop.actualFps)+' FPS'}
+    if(m.phase!=='playing')this.game.loop.sleep();
   }
 }
 btn('start').disabled=true;
