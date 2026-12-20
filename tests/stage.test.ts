@@ -229,7 +229,7 @@ test('second normal boss leaves room for pre-ultimate attacks',()=>{
  m.stageIndex=1;m.stageTime=120;m.time=300;m.spells={star:1,orbit:4,frost:3};
  m.spawnTimer=1000;m.player.hitCooldown=1000;m.player.facing=0;
  m.spawn('eclipse',{x:m.player.x+130,y:m.player.y});m.bossSpawned=true;
- assert.equal(m.boss!.hp,3938);
+ assert.equal(m.boss!.hp,3488);
  for(let i=0;i<2400&&m.boss;i++)m.step(.025,idle);
  assert.equal(m.bossDefeated,true);
  assert.ok(m.stageTime<160);

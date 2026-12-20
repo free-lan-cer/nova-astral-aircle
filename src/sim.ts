@@ -3,7 +3,7 @@ import { Ultimate, ultimateIds, ULTIMATES, type UltimateId } from './ultimates.t
 import {noBonuses,type GlobalBonuses} from './talismans.ts';
 import {encounterPlan,type EncounterPlan} from './encounters.ts';
 import {EnemyGrid} from './enemy-grid.ts';
-import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,EVASION,ENEMIES,SPELLS,W,H,gemValue,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
+import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,EVASION,STAGE_RECOVERY,ENEMIES,SPELLS,W,H,gemValue,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
 export interface Vec {x:number;y:number}
 export interface MovementInput extends Vec {facing?:number}
 export interface Enemy extends Vec {id:number;kind:EnemyKind;hp:number;maxHp:number;slow:number;stun:number;bladeDelay:number;stride:number;moving:boolean;left:boolean}
@@ -132,11 +132,12 @@ export class GameModel {
     this.player.hitCooldown=0;
     this.evadeCooldown=this.evadeInvulnerability=0;
     this.warningZones=[];this.activeUltimates=[];
-    this.heal(this.player.maxHp);
+    const recovered=Math.round((this.player.maxHp-this.player.hp)*STAGE_RECOVERY);
+    this.heal(recovered);
     this.enemies=[];this.bullets=[];this.gems=[];this.fx=[];
     this.bossSpawned=this.bossDefeated=false;
     this.bossPulse=4;this.spawnTimer=.2;
-    this.notice(this.stages[this.stageIndex-1].bossName+' 격파!  ·  '+this.stage.name+reward);
+    this.notice(this.stages[this.stageIndex-1].bossName+' 격파!  ·  '+this.stage.name+reward+(recovered?' · HP +'+recovered:''));
   }
   advanceStage(){
     if(this.phase!=='playing'||!this.bossDefeated)return false;

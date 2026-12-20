@@ -88,6 +88,16 @@ test('normal awards seven distinct ultimates for even stage victories',()=>{
  }
  assert.equal(m.phase,'won');
 });
+
+test('a cleared stage restores sixty percent of missing HP without erasing damage',()=>{
+ for(const [before,after] of [[20,68],[50,80],[80,92],[100,100]] as const){
+   const m=new GameModel(1,STAGES);
+   m.player.hp=before;m.bossDefeated=true;
+   assert.ok(m.advanceStage());
+   assert.equal(m.player.hp,after);
+   assert.equal(m.stageIndex,1);
+ }
+});
 test('automatic ultimate learning follows campaign order regardless of the selected combat spell',()=>{
  const m=new GameModel();m.ultimateId='ice';
  m.bossDefeated=true;m.advanceStage();m.bossDefeated=true;m.advanceStage();

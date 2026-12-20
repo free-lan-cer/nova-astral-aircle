@@ -8,6 +8,7 @@ export interface Stage {
 }
 export const STAGE_SECONDS=180;
 export const BOSS_SECONDS=120;
+export const STAGE_RECOVERY=.6; // fraction of missing HP restored on a cleared stage
 export const gemValue=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
 let stageNumber=0;
 function stage(spec:Omit<Stage,'duration'|'wavesEnd'|'bossAt'|'health'|'bossHp'>):Stage{
@@ -130,7 +131,7 @@ const beyond=[
 ] as const;
 function normalStage(s:Stage,index:number):Stage{
  const opening=index<3;
- return {...s,health:s.health*(opening?1.07:1.12),bossHp:Math.round(s.bossHp*(opening?1.05:1.12)),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.93)}))};
+ return {...s,health:s.health*(opening?1.07:1.12),bossHp:Math.round(s.bossHp*(opening?.93:1.01)),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.93)}))};
 }
 export const NORMAL_STAGES:readonly [Stage,...Stage[]]=[
  normalStage(STAGES[0],0),...STAGES.slice(1).map((s,i)=>normalStage(s,i+1)),
