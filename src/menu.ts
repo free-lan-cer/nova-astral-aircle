@@ -41,7 +41,7 @@ export const home=`
             </button>`).join('')}
           </div>
         </section>
-        <div class="screen-choice"><button data-fullscreen aria-pressed="false">가로 전체화면</button><span id="display-hint" role="status">가로 화면 권장 · 왼손 이동 / 오른손 마법</span></div>
+        <div class="screen-choice"><button data-fullscreen aria-pressed="false">가로 전체화면</button><span id="display-hint" role="status">주소창이 남으면 가로 전체화면을 누르거나 홈 화면에 설치해 실행하세요.</span></div>
         <div class="launch-bar"><div class="launch-state"><span id="boot-status" role="status">전장과 효과음을 준비하고 있어요.</span><progress id="boot-progress" max="100" value="0" aria-label="게임 준비 진행률"></progress></div><button class="primary" id="start" disabled aria-busy="true">전투 준비 중 · 0%</button></div>
       </div>
     </div>

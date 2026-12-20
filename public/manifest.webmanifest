@@ -1,0 +1,16 @@
+{
+  "name": "NOVA - 별빛 마법사 리라",
+  "short_name": "NOVA",
+  "description": "별빛 마법사 리라의 전장 생존 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a1323",
+  "theme_color": "#0a1323",
+  "icons": [
+    { "src": "./icons/nova-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/nova-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

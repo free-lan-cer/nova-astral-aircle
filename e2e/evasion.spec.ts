@@ -55,6 +55,21 @@ test('fullscreen requests hidden browser UI then locks landscape, and can exit',
   expect(await page.evaluate(()=>(window as any).lockedOrientation)).toBeNull();
 });
 
+test('install manifest launches the scoped game in landscape fullscreen',async({page})=>{
+  await page.goto('/');
+  const manifestPath=await page.locator('link[rel="manifest"]').getAttribute('href');
+  expect(manifestPath).toBe('./manifest.webmanifest');
+  const response=await page.request.get(new URL(manifestPath!,page.url()).href);
+  expect(response.ok()).toBe(true);
+  const manifest=await response.json();
+  expect(manifest).toMatchObject({start_url:'./',scope:'./',display:'fullscreen',orientation:'landscape'});
+  for(const icon of manifest.icons){
+    const iconResponse=await page.request.get(new URL(icon.src,response.url()).href);
+    expect(iconResponse.ok()).toBe(true);
+    expect(iconResponse.headers()['content-type']).toContain('image/png');
+  }
+});
+
 test('unsupported fullscreen gives a useful fallback and leaves play usable',async({page})=>{
   await page.addInitScript(()=>{HTMLElement.prototype.requestFullscreen=async()=>{throw new Error('unsupported')}});
   await page.goto('/');await page.locator('#title [data-fullscreen]').tap();
