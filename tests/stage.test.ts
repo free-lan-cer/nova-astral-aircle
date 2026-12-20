@@ -4,6 +4,15 @@ import { GameModel } from '../src/sim.ts';
 import { W,H,STAGES,SPELLS,type SpellId } from '../src/data.ts';
 
 const idle={x:0,y:0};
+test('easy spawns thirty percent faster than the same stage data in another mode',()=>{
+ const easy=new GameModel(12),baseline=new GameModel(12,[...STAGES]);
+ for(const m of [easy,baseline]){
+  m.spells={};m.player.hitCooldown=1000;
+  for(let i=0;i<1000;i++)m.step(.025,idle);
+ }
+ const ratio=easy.enemies.length/baseline.enemies.length;
+ assert.ok(ratio>=1.25&&ratio<=1.35);
+});
 test('camera and reinforcements stay in the world even in a corner',()=>{
  const m=new GameModel();
  assert.ok(m.stage.width>W && m.stage.height>H);
@@ -134,7 +143,7 @@ test('evolutions change blade count, projectile spread, beam count and blast rea
   if(id==='frost')assert.equal(m.bullets.length,4);
   if(id==='orbit')assert.equal(m.blades.length,3);
   if(id==='gravity')assert.equal(m.fx.filter(f=>f.kind==='rift').length,3);
-  if(id==='prism')assert.equal(m.fx.filter(f=>f.kind==='beam').length,5);
+  if(id==='prism')assert.equal(m.fx.filter(f=>f.kind==='beam').length,3);
   if(id==='sunwheel')assert.equal(m.bullets.length,2);
  }
  const comet=cast('flare');
@@ -188,23 +197,19 @@ test('each stage boss telegraphs distinct danger zones, a single dodge prevents 
  }
 });
 
-test('ten four-minute encounters have denser waves, stronger bosses and room to dodge',()=>{
+test('ten three-minute encounters have progressively denser waves and stronger bosses',()=>{
  assert.equal(STAGES.length,10);
  assert.equal(new Set(STAGES.map(s=>s.map)).size,10);
  assert.equal(new Set(STAGES.map(s=>s.pattern)).size,10);
- const oldIntervals=[[.78,.55,.79,.58,.56,.58],[.64,.73,.62,.65,.74],[.78,.65,.74,.67,.78],[.64,.72,.95,.72,.78],[.75,.8,.86,.78,.81]];
  for(const [i,s] of STAGES.entries()){
-   assert.equal(s.duration,240);
-   assert.ok(s.bossAt<=200&&s.bossAt>=190&&s.wavesEnd<=240);
+   assert.equal(s.duration,180);
+   assert.equal(s.bossAt,120);assert.ok(s.wavesEnd<=180);
    assert.ok(s.bossHp>([1550,3400,5100,6900,9400][i]??STAGES[i-1].bossHp));
    assert.equal(s.waves.at(-1)?.at,s.bossAt);
-   for(const [j,wave] of s.waves.entries()){
+   for(const wave of s.waves){
      assert.ok(wave.interval>0&&wave.count>0);
-     if(i<5){
-       const ratio=oldIntervals[i][j]/wave.interval;
-       assert.ok(ratio>=1.5&&ratio<=2);
-     }
    }
+   if(i>0)assert.ok(s.waves[0].count/s.waves[0].interval>STAGES[i-1].waves[0].count/STAGES[i-1].waves[0].interval);
  }
 });
 test('each attack and awakening queues its own cue, including contact with the orbit',()=>{
@@ -216,12 +221,12 @@ test('each attack and awakening queues its own cue, including contact with the o
    assert.ok(m.fx.some(f=>f.spell===id),id+' impact');
  }
  const m=new GameModel();
- m.learned.push(m.ultimateId);m.awaken();
+ m.learned.push(m.ultimateId);m.soul=300;m.awaken();
  assert.ok(m.sounds.includes('awaken'));
  assert.ok(m.fx.some(f=>f.spell==='awaken'));
 });
 
-test('the closest enemy in the facing direction gets the arrow while the beam pierces the boss',()=>{
+test('basic arrows remain straight while beams pierce enemies in the facing direction',()=>{
  const m=new GameModel();
  m.spawnTimer=10;m.bossSpawned=true;
  m.spells={star:1,prism:1};
@@ -231,7 +236,8 @@ test('the closest enemy in the facing direction gets the arrow while the beam pi
  m.spawn('eclipse',{x:x+430,y});
  const boss=m.boss!;
  m.step(.025,idle);
- assert.equal(m.bullets[0].target,m.enemies[0].id);
+ assert.equal(m.bullets[0].target,null);
+ assert.equal(m.bullets[0].vy,0);
  assert.ok(boss.hp<boss.maxHp);
- assert.ok(boss.x<x+428);
+ assert.ok(boss.x<x+430);
 });

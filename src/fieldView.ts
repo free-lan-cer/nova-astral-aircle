@@ -6,29 +6,21 @@ import type { GameModel, Garden } from './sim.ts';
 type Graphics=Phaser.GameObjects.Graphics;
 const {sin,cos,PI}=Math;
 
-function vines(g:Graphics,bed:Garden){
-  const {age,radius:r,evolved}=bed;
-  const a=Math.min(1,(SPELLS.garden.duration-age)*4);
-  const pulse=(1-age%SPELLS.garden.interval/SPELLS.garden.interval)*a;
-  g.save().translateCanvas(bed.x,bed.y);
-  g.fillStyle(0x062d25,.46*a).fillCircle(0,0,r)
-    .lineStyle(3,0x74f69e,.75*a).strokeCircle(0,0,r);
-  // Runners branch outward from the flower. Thorns rise on each damage pulse.
-  for(let branch=0;branch<9;branch++){
-    g.rotateCanvas(PI*2/9);
-    let x=0,y=0;
-    for(let i=1;i<=8;i++){
-      const angle=.09*i+.19*sin(i*.87+branch*.68),d=r*i/8;
-      const nx=d*cos(angle),ny=d*sin(angle);
-      const side=i%2?1:-1,tip=ny+(10+14*pulse)*side;
-      g.lineStyle(8,0x062b27,.95*a).lineBetween(x,y,nx,ny)
-        .lineStyle(5,0x279059,.86*a).lineBetween(x,y,nx,ny)
-        .lineStyle(1.5,0xa3ec83,.92*a).lineBetween(x,y-2,nx,ny-2)
-        .fillStyle(evolved?0xe35a91:0x68c54d,.95*a).fillTriangle(nx-8,ny,nx+4,ny,nx-8,tip)
-        .fillStyle(0xffedb2,.78*a).fillTriangle(nx-6,ny,nx-3,ny,nx-8,tip);
-      if(i===6||i===3)g.fillStyle(0xffd8a3,pulse).fillCircle(nx-7,tip,3);
-      x=nx;y=ny;
-    }
+function frostField(g:Graphics,field:Garden){
+  const {age,radius,evolved}=field;
+  const pulse=1-age%SPELLS.garden.interval/SPELLS.garden.interval;
+  g.save().translateCanvas(field.x,field.y);
+  g.fillStyle(0x9ee8ff,.025).fillCircle(0,0,radius);
+  g.lineStyle(1,0x8ed9ee,.25).strokeCircle(0,0,radius);
+  g.lineStyle(1.5,0xe0fbff,pulse*.28).strokeCircle(0,0,radius*(1-pulse*.12));
+  const count=evolved?12:8;
+  for(let i=0;i<count;i++){
+    const angle=i*PI*2/count;
+    const shimmer=.4+.2*sin(age*2+i*2.1);
+    const size=6+(evolved?3:0)+pulse*2;
+    const x=cos(angle)*radius*.82,y=sin(angle)*radius*.82;
+    g.fillStyle(0x86cfe8,shimmer).fillTriangle(x-3,y,x+3,y,x,y-size);
+    g.fillStyle(0xe5fcff,shimmer+.15).fillTriangle(x-2,y,x,y+4,x,y-size);
   }
   g.restore();
 }
@@ -49,17 +41,7 @@ export class FieldView {
   }
   draw(m:GameModel,g:Graphics){
     this.used=0;
-    for(const garden of m.gardens){
-      vines(g,garden);
-      const alpha=Math.min(1,(SPELLS.garden.duration-garden.age)*4);
-      this.image('garden',garden.x,garden.y,garden.evolved?84:54,2.1).setAlpha(alpha);
-      for(let i=0;i<6;i++){
-        const a=i*PI/3+.2,d=garden.radius*(i%2?.8:.58);
-        const bloom=1+.18*sin(garden.age*12+i);
-        this.image('garden',garden.x+d*cos(a),garden.y+d*sin(a),bloom*(garden.evolved?48:33),2.1)
-          .setRotation(a).setAlpha(alpha*.94);
-      }
-    }
+    for(const field of m.gardens)frostField(g,field);
     for(const {kind,x,y} of m.field.items){
       const c=ITEMS[kind].color,h=sin(m.time*3+x)*3;
       g.fillStyle(0x011428,.68).fillEllipse(x,y+13,53,18)

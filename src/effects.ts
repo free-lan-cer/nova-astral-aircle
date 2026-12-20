@@ -72,7 +72,10 @@ export function trails(g:Graphics,m:GameModel){
   }
   for(const f of m.fx){
     const a=f.life/f.maxLife;
-    if(f.kind==='beam'){
+    if(f.kind==='chain'){
+      const target={x:f.x+cos(f.angle)*f.r,y:f.y+sin(f.angle)*f.r};
+      bolt(g,f,target,m.time+f.width*.17,a);
+    }else if(f.kind==='beam'){
       g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
       const colors=[0xff70b1,0xffc775,0xffff94,0x75ffdf,0x80caff,0xd1a5ff];
       colors.forEach((c,i)=>{

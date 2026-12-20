@@ -3,7 +3,7 @@ import type { Vec } from './sim.ts';
 
 export const ITEMS={
   potion:{name:'회복약',effect:'최대 체력의 30% 회복',color:0xff6279,seconds:0},
-  nova:{name:'황금 결정',effect:'경험치 8 획득',color:0xffda59,seconds:0},
+  nova:{name:'황금 결정',effect:'경험치 8부터 스테이지에 따라 증가',color:0xffda59,seconds:0},
   vacuum:{name:'강력 자석',effect:'전장 전체 경험치 흡수',color:0xff8392,seconds:8},
   ward:{name:'별의 방패',effect:'모든 피해 차단',color:0x6abaff,seconds:6},
   boots:{name:'날개 신발',effect:'이동 속도 +35%',color:0x6dffd3,seconds:12},

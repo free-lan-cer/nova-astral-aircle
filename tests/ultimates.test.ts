@@ -7,13 +7,23 @@ const idle={x:0,y:0};
 function game(id:UltimateId){
   const m=new GameModel();
   m.learned.push(id);
+  m.soul=ULTIMATES[id].cost*2;
   m.ultimateId=id;m.spells={};m.spawnTimer=100;
   return m;
 }
+test('soul cost is checked for each learned spell and cannot be overspent',()=>{
+ const m=game('meteor');m.soul=ULTIMATES.meteor.cost-1;
+ assert.equal(m.awaken(),false);assert.equal(m.soul,ULTIMATES.meteor.cost-1);
+ m.learned.push('storm');assert.ok(m.canAwaken('storm'));
+ m.ultimateId='storm';assert.ok(m.awaken());
+ assert.equal(m.soul,ULTIMATES.meteor.cost-1-ULTIMATES.storm.cost);
+ assert.equal(m.canAwaken('storm'),false);
+});
 for(const id of ultimateIds)test(id+' runs on combat time, respects cooldown and can be reused',()=>{
   const m=game(id),u=ULTIMATES[id];
   assert.ok(m.awaken());
-  assert.ok(u.cooldown>=30&&u.cooldown<=60);
+  assert.equal(u.cooldown,u.duration+1);
+  assert.equal(m.soul,u.cost);
   m.togglePause();m.step(.05,idle);
   assert.equal(m.activeUltimate?.age,0);
   assert.equal(m.awakenCooldown,u.cooldown);
@@ -23,6 +33,7 @@ for(const id of ultimateIds)test(id+' runs on combat time, respects cooldown and
   assert.equal(m.awaken(),false);
   for(let i=0;i<(u.cooldown-u.duration)*20+1;i++)m.step(.05,idle);
   assert.ok(m.awaken());
+  assert.equal(m.soul,0);
 });
 test('black hole pulls regular enemies, respects boss position and expires on stage change',()=>{
   const m=game('void'),{x,y}=m.player;
@@ -32,7 +43,7 @@ test('black hole pulls regular enemies, respects boss position and expires on st
   m.awaken();m.step(.05,idle);
   assert.ok(mob.x<x+210);
   assert.ok(boss.hp<boss.maxHp&&boss.stun===0&&boss.x>x+65);
-  boss.hp=0;m.step(.01,idle);
+  boss.hp=0;m.step(.01,idle);if(m.options.length)m.choose(m.options[0]);assert.ok(m.advanceStage());
   assert.equal(m.stageIndex,1);assert.equal(m.activeUltimate,undefined);
   assert.ok(m.awakenCooldown>0);
 });

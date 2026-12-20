@@ -24,7 +24,10 @@ test('ten connected stages carry upgrades through projectile boss kills',()=>{
   assert.ok(boss);
   m.enemies=[boss];
   boss.x=m.player.x+150;boss.y=m.player.y;boss.hp=1;
-  for(let tick=0;tick<100&&m.stageIndex===stage;tick++)m.step(.025,{x:0,y:0});
+  for(let tick=0;tick<100&&!m.bossDefeated;tick++)m.step(.025,{x:0,y:0});
+  assert.ok(m.bossDefeated);
+  assert.equal(m.stageIndex,stage);
+  assert.ok(m.advanceStage());
   assert.equal(m.phase,stage===9?'won':'playing');
   if(stage<9)assert.equal(m.stageIndex,stage+1);
  }

@@ -59,8 +59,9 @@ test('all eight inputs steer the mage and her shots even with a boss behind',()=
       const center=shots[Math.floor(shots.length/2)];
       checkDirection(center.vx,center.vy,input);
     }
-    const beam=m.fx.filter(f=>f.kind==='beam')[1];
-    checkDirection(Math.cos(beam.angle),Math.sin(beam.angle),input);
+    const beams=m.fx.filter(f=>f.kind==='beam');
+    assert.equal(beams.length,2);
+    checkDirection(beams.reduce((s,b)=>s+Math.cos(b.angle),0),beams.reduce((s,b)=>s+Math.sin(b.angle),0),input);
     assert.equal(m.boss!.hp,m.boss!.maxHp);
   }
 });
@@ -111,10 +112,18 @@ test('idle aim remains west and ignores nearer enemies behind the player',()=>{
   m.spawn('construct',{x:p.x-210,y:p.y+12});
   m.step(.025,idle);
   assert.equal(p.facing,4);
-  assert.equal(m.bullets[0].target,m.enemies[1].id);
+  assert.equal(m.bullets[0].target,null);
+  assert.ok(Math.abs(m.bullets[0].vy)<1e-6);
   assert.ok(m.bullets[0].vx<0);
   const cooldown=m.attackClock('star');
   assert.ok(cooldown.remaining>0&&cooldown.remaining<=cooldown.duration);
+});
+test('basic attack continues straight even without enemies while standing still',()=>{
+  const m=new GameModel();m.spawnTimer=100;m.player.facing=7;
+  for(let i=0;i<60;i++)m.step(.025,idle);
+  assert.ok(m.bullets.length>0);
+  assert.ok(m.bullets.every(b=>b.target===null&&b.vx>0&&b.vy<0&&Math.abs(b.vx+b.vy)<1e-6));
+  assert.equal(m.player.facing,7);
 });
 test('repeat evolution unlocks across stages with a five-level gap',()=>{
   const m=new GameModel();
@@ -149,6 +158,6 @@ test('evolution grows actual volleys and areas within fixed budgets',()=>{
   const m=new GameModel();
   assert.equal(m.spellGrowth('frost',0).count,3);
   assert.equal(m.spellGrowth('frost',10).count,13);
-  assert.equal(m.spellGrowth('garden',10).radius,257);
+  assert.equal(m.spellGrowth('garden',10).radius,175);
   assert.equal(m.spellGrowth('flare',10).radius,225);
 });

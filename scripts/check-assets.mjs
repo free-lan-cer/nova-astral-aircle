@@ -3,6 +3,7 @@ const spells=['star','frost','orbit','flare','gravity','prism','sunwheel','awake
 const maps=['sanctuary','grove','glacier','embers','eclipse','lagoon','clock','roses','storm','observatory'];
 const ultimates=['void','meteor','sun','storm','ice','blade'];
 const assets=[
+ ...['ember','moon','hourglass','soul'].map(id=>'talismans/'+id+'.webp'),
  ...[...ultimates,'seal','shatter','slash'].map(x=>'effects/ult-'+x+'.webp'),
  ...[...ultimates,'slice'].map(x=>'audio/ult-'+x+'.wav'),
  ...maps.map(x=>'maps/'+x+'.webp'),
@@ -15,6 +16,7 @@ const assets=[
  ...['heal','vigor','haste'].map(x=>'icons/'+x+'.png'),
  ...['power','focus','magnet','armor','regen','wisdom'].map(x=>'icons/'+x+'.svg'),
  ...[...spells,'hit','collect','level','boss'].map(x=>'audio/'+x+'.wav'),
+ ...['butterfly','garden','thunder','chain','explosion','bomb','boss-warn','boss-blast'].map(x=>'audio/'+x+'.wav'),
  'audio/afterglow.wav','audio/garden-1.mp3','audio/garden-2.mp3'
 ];
 for(const asset of assets)await access('public/assets/'+asset);

@@ -1,13 +1,17 @@
 import { itemKinds,ITEMS,type Buff } from './field.ts';
 import { FieldView } from './fieldView.ts';
-import { dragControl } from './controls.ts';
+import { dragControl,KeyboardMovement } from './controls.ts';
 import { home,emblem } from './menu.ts';
 import { ULTIMATES,starterIds,ultimateArt,type UltimateId } from './ultimates.ts';
 import { drawUltimate, trails } from './effects.ts';
 import Phaser from 'phaser';
 import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,NORMAL_STAGES,HARD_STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
 import { GameModel,type Enemy,type Cue,type FX } from './sim.ts';
+import {TALISMANS,PROFILE_KEY,readProfile,profileBonuses,growTalisman,awardClearTP,type Difficulty,type TalismanId} from './talismans.ts';
+import {treeMarkup,detailMarkup,bonusMarkup} from './talisman-view.ts';
+import {createSaveCode,parseSaveCode,SAVE_KEY,type SaveData} from './save-code.ts';
 import './style.css';
+import './home.css';
 
 const root=document.querySelector<HTMLDivElement>('#app')!;
 const timeText=(t:number)=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
@@ -45,6 +49,7 @@ root.innerHTML=`${home}
     <div class="fps" id="fps"></div>
     <div class="notifications" id="notifications" role="status"></div>
     <div class="boss-meter" id="boss-meter" hidden><span id="boss-name"></span><div class="track"><div id="boss-hp"></div></div></div>
+    <button class="primary" id="next-stage" hidden>다음 스테이지 →</button>
     <section class="overlay choice-overlay" id="upgrade" hidden>
       <div class="panel">
         <div class="eyebrow">레벨 업</div><h2>강화 선택</h2><p id="upgrade-context"></p>
@@ -60,59 +65,156 @@ root.innerHTML=`${home}
     <section class="overlay" id="result" hidden>
       <div class="panel small">
         <div class="eyebrow" id="result-stage"></div><h2 id="result-title"></h2><p id="result-info"></p>
+        <div id="result-reward" hidden></div>
+        <button id="result-save" class="secondary" hidden>저장 코드 받기</button>
         <button class="primary" id="retry">다시 도전</button><button class="secondary" id="back-title">타이틀로</button>
       </div>
     </section>
   </div>
   <div class="bottom">
     <div class="deck">
-      <div class="eyebrow">공격 마법 <span id="slot-count"></span></div>
+      <div class="eyebrow">기본마법 <span id="slot-count"></span></div>
       <div id="spells" class="spell-row"></div>
     </div>
     <div class="traits">
-      <div class="eyebrow">궁극기</div>
+      <div class="eyebrow">궁극마법 <span id="soul" title="소울 포인트 · 일반 몬스터 1 / 보스 25">SP 0</span></div>
       <div id="ultimate-list"></div>
     </div>
-    <div class="awakening"><select id="learned" aria-label="습득한 궁극기" hidden></select><button id="awaken" disabled><span id="sigil"></span><span class="key">Q</span><span><b id="ability"></b><small id="awaken-status"></small></span></button></div>
   </div>
-  <footer>드래그 / WASD / 방향키 이동 · 정지 시 전방 조준 · Q 궁극기 · ESC 일시정지</footer>
+  <footer>드래그 / WASD / 방향키 이동 · 정지 시 전방 조준 · 궁극마법 아이콘 클릭 / 터치 · ESC 일시정지</footer>
 </main>`;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const btn=(id:string)=>el<HTMLButtonElement>(id);
 let model:GameModel|null=null, scene:AstralScene|null=null, started=false;
-let selected:UltimateId='void';
-function selectUltimate(id:UltimateId){
-  selected=id;
-  const u=ULTIMATES[id];
-  for(const button of Array.from(document.querySelectorAll<HTMLButtonElement>('#picker button'))){
-    button.setAttribute('aria-pressed',String(button.dataset.id===id));
-  }
-  el('selection').innerHTML=`<strong style="color:${u.color}">${u.name}</strong> ${u.duration}초 지속 · 쿨타임 ${u.cooldown}초<br>${u.effect}`;
-  el('sigil').innerHTML=emblem(id);
-  el('ability').textContent=u.name;
-}
-el('picker').querySelectorAll('button').forEach(button=>button.onclick=()=>selectUltimate(button.dataset.id as UltimateId));
-selectUltimate(selected);
-const difficulty=el<HTMLSelectElement>('difficulty');
-const learned=el<HTMLSelectElement>('learned');
+let best=0;
+try{
+  const savedBest=Number(localStorage.getItem('nova-best-kills')??0);
+  if(Number.isSafeInteger(savedBest)&&savedBest>=0&&savedBest<=1e9)best=savedBest;
+}catch{}
+let selectedMode:Difficulty='easy';
+let clears:Record<Difficulty,boolean>={easy:false,normal:false,hard:false};
 function unlockNormal(){
-  difficulty.options[1].disabled=false;
-  difficulty.options[1].textContent='보통 · 15스테이지';
+  clears.easy=true;
 }
 function unlockHard(){
-  difficulty.options[2].disabled=false;
-  difficulty.options[2].textContent='어려움 · 20스테이지';
+  clears.easy=clears.normal=true;
 }
 try{if(localStorage.getItem('nova-normal-cleared')==='1')unlockHard()}catch{}
 try{if(localStorage.getItem('nova-easy-cleared')==='1')unlockNormal()}catch{}
-learned.onchange=()=>{
-  const id=learned.value as UltimateId;
-  if(model?.learned.includes(id)){model.ultimateId=id;paintUI(true)}
-};
+try{clears.hard=localStorage.getItem('nova-hard-cleared')==='1'}catch{}
+let profile=readProfile(null);
+let storageWarning='';
+function saveProfile(){
+  try{
+    localStorage.setItem(SAVE_KEY,createSaveCode(captureSave()));
+    storageWarning='';
+  }
+  catch{storageWarning='브라우저 저장 공간을 사용할 수 없어 이번 성장은 현재 화면에서만 유지됩니다.';return}
+  try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profile))}catch{}
+}
+try{
+  const saved=localStorage.getItem(PROFILE_KEY);
+  profile=readProfile(saved);
+  // Honor campaign victories recorded before talismans were introduced.
+  if(!saved&&!localStorage.getItem(SAVE_KEY)){
+    const grade=localStorage.getItem('nova-hard-cleared')==='1'?3:localStorage.getItem('nova-normal-cleared')==='1'?2:localStorage.getItem('nova-easy-cleared')==='1'?1:0;
+    if(grade){profile.tp=grade*4;saveProfile()}
+  }
+}catch{}
+function captureSave():SaveData{
+  return {version:3,profile,clears,best,difficulty:currentDifficulty()};
+}
+try{
+  const saved=localStorage.getItem(SAVE_KEY);
+  if(saved){
+    const data=parseSaveCode(saved);
+    profile=data.profile;clears=data.clears;best=data.best;selectedMode=data.difficulty;
+  }
+}catch{}
+let runDifficulty:Difficulty='easy';
+let victoryId='';
+let selectedNode:TalismanId='ember';
+let runTP=0;
+function currentDifficulty():Difficulty{
+  return selectedMode==='hard'&&clears.normal?'hard':selectedMode==='normal'&&clears.easy?'normal':'easy';
+}
+function renderPreparation(){
+  const mode=currentDifficulty();
+  const count=mode==='hard'?20:mode==='normal'?15:10;
+  el('route-summary').textContent=count+'스테이지 · 최대 '+count*3+'분';
+  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(button=>{
+    const id=button.dataset.mode as Difficulty;
+    const unlocked=id==='easy'||(id==='normal'?clears.easy:clears.normal);
+    button.disabled=!unlocked;button.setAttribute('aria-pressed',String(id===mode));
+    button.querySelector('.mode-state')!.textContent=clears[id]?'완주':id===mode?'선택됨':unlocked?'':'잠김';
+    button.querySelector('.mode-access')!.textContent=unlocked?'선택하여 도전':id==='normal'?'쉬움 완주 시 해금':'보통 완주 시 해금';
+  });
+}
+function renderTalismans(message=''){
+  el('tp-balance').textContent='TP '+profile.tp;
+  el('talisman-tree').innerHTML=treeMarkup(profile,selectedNode);
+  el('node-detail').innerHTML=detailMarkup(profile,selectedNode);
+  el('global-bonuses').innerHTML=bonusMarkup(profile);
+  el('talisman-status').textContent=storageWarning||message;
+  el('talisman-tree').querySelectorAll<HTMLButtonElement>('[data-node]').forEach(button=>button.onclick=()=>{
+    selectedNode=button.dataset.node as TalismanId;renderTalismans();
+  });
+  btn('grow-node').onclick=()=>{
+    if(!growTalisman(profile,selectedNode))return;
+    saveProfile();renderTalismans(TALISMANS[selectedNode].name+' 성장 완료');
+  };
+}
+document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(button=>button.onclick=()=>{
+  selectedMode=button.dataset.mode as Difficulty;saveProfile();renderPreparation();
+});
+renderPreparation();
 const stick=dragControl(el('game'),()=>model?.phase==='playing');
 const settings=el<HTMLDialogElement>('settings');
 const guide=el<HTMLDialogElement>('guide');
 btn('guide-open').onclick=()=>guide.showModal();
+btn('talismans-open').onclick=()=>{renderTalismans();el<HTMLDialogElement>('talisman-dialog').showModal()};
+const saveDialog=el<HTMLDialogElement>('save-dialog');
+const saveInput=el<HTMLTextAreaElement>('save-input');
+let pendingSave:SaveData|null=null;
+function openSave(){
+  el<HTMLTextAreaElement>('save-output').value=createSaveCode(captureSave());
+  saveInput.value='';pendingSave=null;btn('load-save').disabled=true;
+  el('save-preview').textContent='';el('save-status').textContent='';saveDialog.showModal();
+}
+btn('save-open').onclick=openSave;btn('result-save').onclick=openSave;
+btn('copy-save').onclick=async()=>{
+  const output=el<HTMLTextAreaElement>('save-output');
+  try{await navigator.clipboard.writeText(output.value);el('save-status').textContent='저장 코드를 복사했습니다.'}
+  catch{output.focus();output.select();el('save-status').textContent='코드를 선택했습니다. 길게 누르거나 Ctrl+C로 복사하세요.'}
+};
+saveInput.oninput=()=>{
+  pendingSave=null;btn('load-save').disabled=true;el('save-status').textContent='';
+  if(!saveInput.value.trim()){el('save-preview').textContent='';return}
+  try{
+    pendingSave=parseSaveCode(saveInput.value);
+    const nodes=Object.keys(pendingSave.profile.ranks).length;
+    const cleared=pendingSave.clears.hard?'어려움':pendingSave.clears.normal?'보통':pendingSave.clears.easy?'쉬움':'없음';
+    el('save-preview').textContent='최고 완주 '+cleared+' · TP '+pendingSave.profile.tp+' · 성장 노드 '+nodes+'개 · 최고 격파 '+pendingSave.best+' · 불러오면 현재 성장 기록을 교체합니다.';
+    btn('load-save').disabled=false;
+  }catch(error){el('save-preview').textContent=error instanceof Error?error.message:'코드를 확인하세요.'}
+};
+btn('load-save').onclick=()=>{
+  if(!pendingSave)return;
+  const data=pendingSave;
+  try{localStorage.setItem(SAVE_KEY,createSaveCode(data))}
+  catch{el('save-status').textContent='브라우저 저장 공간을 사용할 수 없습니다. 저장 설정을 확인하세요.';return}
+  profile=data.profile;clears=data.clears;best=data.best;selectedMode=data.difficulty;
+  if(model){model=null;toTitle()}
+  storageWarning='';
+  try{
+    localStorage.setItem(PROFILE_KEY,JSON.stringify(profile));
+    for(const mode of ['easy','normal','hard'] as const)localStorage.setItem('nova-'+mode+'-cleared',clears[mode]?'1':'0');
+    localStorage.setItem('nova-best-kills',String(best));
+  }catch{}
+  pendingSave=null;btn('load-save').disabled=true;
+  renderPreparation();renderBest();el<HTMLTextAreaElement>('save-output').value=createSaveCode(captureSave());
+  el('save-status').textContent='성장 기록을 불러왔습니다.';el('save-preview').textContent='';saveInput.value='';
+};
 let resumeOnClose=false;
 document.querySelectorAll<HTMLButtonElement>('[data-settings]').forEach(button=>button.onclick=()=>{
   resumeOnClose=model?.phase==='playing';
@@ -142,24 +244,25 @@ for(const id of ['bgm','sfx'] as const){
   };
   if(id==='sfx')input.onchange=()=>sound('collect');
 }
-let best=0; try{best=Number(localStorage.getItem('nova-best-kills')??0)||0}catch{}
 const keys=new Set<string>();
+const keyboardMovement=new KeyboardMovement();
 const pressed=(...s:string[])=>s.some(k=>keys.has(k));
 const volumes:Record<Cue,number>={
-  pickup:.26,garden:.17,butterfly:.14,'ult-slice':.16,star:.095,frost:.22,orbit:.13,flare:.18,gravity:.2,prism:.12,sunwheel:.15,awaken:.33,
-  collect:.13,level:.28,hit:.28,boss:.36
+  pickup:.24,garden:.16,chain:.3,butterfly:.21,thunder:.32,'ult-slice':.23,star:.12,frost:.27,orbit:.18,flare:.29,gravity:.29,prism:.21,sunwheel:.24,awaken:.43,
+  collect:.13,level:.28,hit:.28,boss:.42,explosion:.42,bomb:.46,'boss-warn':.35,'boss-blast':.48
 };
-const samples:Partial<Record<Cue,string>>={butterfly:'prism',garden:'gravity',pickup:'collect'};
+const samples:Partial<Record<Cue,string>>={pickup:'collect'};
 const lastPlayed=new Map<Cue,number>();
 function sound(name:Cue){
   const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):samples[name]??name;
   if(!gain.sfx||!scene?.cache.audio.exists(key))return;
-  const interval=name==='orbit'?310:name==='collect'?140:70;
+  const interval=name==='orbit'?310:name==='collect'?140:name==='explosion'?180:70;
   const now=scene.time.now;
   if(now-(lastPlayed.get(name)??-Infinity)<interval)return;
   lastPlayed.set(name,now);
   const evolved=name in SPELLS&&model?.evolved.has(name as SpellId);
-  scene.sound.play(key,{volume:volumes[name],rate:evolved?1.12:name==='butterfly'?1.5:name==='garden'?.78:name==='pickup'?1.45:1});
+  const bossPitch=name==='boss-blast'||name==='boss-warn'?1-(model?.stageIndex??0)*.012:1;
+  scene.sound.play(key,{volume:volumes[name],rate:evolved?1.08:name==='pickup'?1.45:bossPitch});
 }
 // Start streaming on the first play gesture.
 const music=document.createElement('audio');
@@ -169,20 +272,20 @@ root.appendChild(music);
 const tracks=['garden-1','garden-2'];
 let track=-1;
 function playTrack(index:number){
-  if(model&&model.stages!==STAGES&&(model.bossSpawned||model.stageIndex>=10))index=2;
+  if(model&&model.stages!==STAGES&&(model.boss||model.stageIndex>=10))index=2;
   if(track!==index){
     track=index;
     music.src=asset(track===2?'audio/afterglow.wav':'audio/'+tracks[track]+'.mp3');
   }
-  music.playbackRate=model?.bossSpawned?1.08:1;
-  music.volume=gain.bgm*(model?.bossSpawned?.31:.23);
+  music.playbackRate=model?.boss?1.08:1;
+  music.volume=gain.bgm*(model?.boss ? .31 : .23);
   void music.play().catch(()=>{ /* Playback can be interrupted by pause, mute or retry. */ });
 }
 function updateMusic(){
   if(!started||!model||model.phase==='lost'||model.phase==='won'){
     music.pause();track=-1;return;
   }
-  music.volume=gain.bgm*(model.bossSpawned?.31:.23);
+  music.volume=gain.bgm*(model.boss ? .31 : .23);
   if(!gain.bgm||model.phase==='paused'||document.hidden){music.pause();return}
   playTrack(track<0?model.stageIndex%tracks.length:track===2?model.stageIndex%2:music.ended?(track+1)%tracks.length:track);
 }
@@ -197,33 +300,34 @@ renderBest();
 function start(){
  if(!scene)return;
  root.classList.remove('home');
- lastPlayed.clear();track=-1;model=new GameModel(undefined,difficulty.value==='hard'&&!difficulty.options[2].disabled?HARD_STAGES:difficulty.value==='normal'&&!difficulty.options[1].disabled?NORMAL_STAGES:STAGES);model.ultimateId=selected;lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
+ keyboardMovement.reset();
+ runDifficulty=currentDifficulty();victoryId=crypto.randomUUID();runTP=0;
+ lastPlayed.clear();track=-1;model=new GameModel(undefined,runDifficulty==='hard'?HARD_STAGES:runDifficulty==='normal'?NORMAL_STAGES:STAGES,profileBonuses(profile));lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
 }
 function toTitle(){
+ saveProfile();
  root.classList.add('home');
  started=false;model=null;keys.clear();scene?.resetVisuals();updateMusic();
- show('title',true);renderBest();paintUI(true);
+ show('title',true);renderBest();renderPreparation();paintUI(true);
 }
 function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true);keys.clear()}}
 function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();updateMusic();paintUI(true)}}
-function awaken(){if(model?.awaken())paintUI(true)}
-btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;btn('awaken').onclick=awaken;
-// A second finger during a drag does not produce a synthetic click.
-btn('awaken').onpointerdown=e=>{
-  if(e.pointerType==='touch'&&!btn('awaken').disabled){e.preventDefault();awaken()}
-};
-const controlKey=(e:KeyboardEvent)=>/^Key[WASDQ]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
+btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;
+btn('next-stage').onclick=()=>{if(model?.advanceStage()){keys.clear();paintUI(true)}};
+const controlKey=(e:KeyboardEvent)=>/^Key[WASD]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
 document.addEventListener('keydown',e=>{
- if(settings.open||guide.open)return;
- const k=controlKey(e);if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','q','1','2','3'].includes(k)&&started)e.preventDefault();
+ if(document.querySelector('dialog[open]'))return;
+ const k=controlKey(e);if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','1','2','3'].includes(k)&&started)e.preventDefault();
  if(e.repeat&&['escape','q','1','2','3'].includes(k))return;
- keys.add(k);if(k==='escape')pause();if(k==='q')awaken();if(model?.phase==='upgrade'&&['1','2','3'].includes(k)){const id=model.options[Number(k)-1];if(id)select(id)}
+ keys.add(k);if(k==='escape')pause();if(model?.phase==='upgrade'&&['1','2','3'].includes(k)){const id=model.options[Number(k)-1];if(id)select(id)}
 });
 document.addEventListener('keyup',e=>keys.delete(controlKey(e)));
 window.addEventListener('blur',()=>{keys.clear();if(model?.phase==='playing')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&model?.phase==='playing')pause();else updateMusic()});
 let lastPhase='',lastNotice='',noticeTime=-100;
 function icon(key:string){
+  if(key==='garden')return `<img src="${asset('effects/ult-ice.webp')}" alt="">`;
+  if(key==='thunder'||key==='chain')return `<img src="${asset('effects/ult-storm.webp')}" alt="">`;
   const extension=key in SPELLS?'.webp':key in PASSIVES&&key!=='vigor'&&key!=='haste'?'.svg':'.png';
   return `<img src="${asset('icons/'+key+extension)}" alt="">`;
 }
@@ -238,16 +342,15 @@ function renderLoadout(m:GameModel){
     const info=evolved?SPELLS[id].evolution:SPELLS[id];
     const rank=m.evolutionRank(id);
     const label=evolved?('★'.repeat(Math.min(5,rank))+(rank>5?' +'+(rank-5):'')):m.spells[id]===SPELLS[id].max?'진화 가능':'Lv. '+m.spells[id];
-    return `<div class="spell ${evolved?'evolved':''}" title="${info.name} · ${info.description} · ${m.growthText(id)}">
-      ${icon(id)}<span><span class="spell-name">${info.name}</span><b>${label}</b></span>
+    return `<div class="spell ${evolved?'evolved':''}" data-spell="${id}" title="${info.name} · ${info.description} · ${m.growthText(id)}">
+      <div class="spell-tile">${icon(id)}<div class="cooldown-mask"></div><small class="cooldown-label"></small></div><span><span class="spell-name">${info.name}</span><b>${label}</b></span>
     </div>`;
   }).join('');
 
 }
 
 function choiceInfo(m:GameModel,id:UpgradeId){
-  if(id==='heal')return {icon:id,name:'별빛 회복',type:'즉시 회복',description:'체력을 최대 40 회복합니다.',bonus:'장착 칸을 쓰지 않습니다.'};
-  if(id.startsWith('evolve:')){
+    if(id.startsWith('evolve:')){
     const base=id.slice('evolve:'.length) as Exclude<SpellId,'star'>;
     const spell=SPELLS[base];
     const rank=m.evolutionRank(base);
@@ -256,7 +359,7 @@ function choiceInfo(m:GameModel,id:UpgradeId){
   if(id in PASSIVES){
     const passive=PASSIVES[id as PassiveId];
     const level=m.passives[id as PassiveId]??0;
-    return {...passive,type:'패시브 · Lv. '+(level+1)+' / '+passive.max,bonus:'공격 마법 칸을 쓰지 않습니다.'};
+    return {...passive,type:'패시브 · Lv. '+(level+1)+' / '+passive.max,bonus:'기본마법 칸을 쓰지 않습니다.'};
   }
   const key=id as SpellId;
   const spell=SPELLS[key],level=m.spells[key]??0;
@@ -272,7 +375,7 @@ function renderChoices(m:GameModel){
   let hint='';
   if(used===MAX_SPELLS)hint='새 마법 장착 불가';
   else if(later.length)hint='LV. '+next+'에 '+later.filter(s=>s.unlockedAt===next).map(s=>s.name).join(' · ')+' 추가';
-  el('upgrade-context').textContent=[`LV. ${m.level+1}`,`공격 마법 ${used} / ${MAX_SPELLS}`,hint].filter(Boolean).join('　·　');
+  el('upgrade-context').textContent=[`LV. ${m.level+1}`,`기본마법 ${used} / ${MAX_SPELLS}`,hint].filter(Boolean).join('　·　');
   el('choice-help').textContent=m.options.length>1?'클릭하거나 숫자 1–'+m.options.length+' 키로 선택':'클릭하거나 숫자 1 키로 선택';
   el('choices').replaceChildren(...m.options.map((id,i)=>{
     const info=choiceInfo(m,id);
@@ -305,21 +408,24 @@ function paintUI(force=false){
   }
   if(force)renderLoadout(m);
   const ul=el('ultimate-list');
-  const signature=m.learned.join()+m.ultimateId+(m.ultimateReady?'ready':'waiting');
+  const signature=m.learned.join()+m.ultimateId+m.learned.map(id=>m.canAwaken(id)?'1':'0').join();
   if(ul.dataset.signature!==signature){
     ul.dataset.signature=signature;
     ul.replaceChildren(...m.learned.map(id=>{
       const button=document.createElement('button');
       button.innerHTML=emblem(id);
-      button.title=ULTIMATES[id].name+' · 클릭 / 터치로 사용';
+      button.title=ULTIMATES[id].name+' · SP '+ULTIMATES[id].cost+' · 클릭 / 터치로 사용';
       button.setAttribute('aria-label',ULTIMATES[id].name);
-      button.className=(m.ultimateId===id?'selected ':'')+(m.ultimateReady?'ready':'');
+      button.className=(m.ultimateId===id?'selected ':'')+(m.canAwaken(id)?'ready':'');
+      button.dataset.ultimate=id;
+      button.insertAdjacentHTML('beforeend',`<small>${ULTIMATES[id].cost}</small>`);
       const cast=()=>{
-        if(m.phase!=='playing'||!m.ultimateReady)return;
+        if(m.phase!=='playing')return;
         m.ultimateId=id;
-        awaken();
+        if(m.canAwaken(id))m.awaken();
+        paintUI(true);
       };
-      button.onclick=cast;
+      button.onclick=event=>{if((event as PointerEvent).pointerType!=='touch')cast()};
       button.onpointerdown=event=>{
         if(event.pointerType==='touch'){event.preventDefault();cast()}
       };
@@ -327,6 +433,14 @@ function paintUI(force=false){
     }));
     if(!m.learned.length)ul.textContent='2스테이지 클리어 시 습득';
   }
+  ul.querySelectorAll<HTMLButtonElement>('[data-ultimate]').forEach(button=>{
+    const id=button.dataset.ultimate as UltimateId;
+    const active=m.activeUltimate?.id===id;
+    const status=active?'발동 '+Math.ceil(m.activeUltimate!.spec.duration-m.activeUltimate!.age)+'초':m.awakenCooldown>0?m.awakenCooldown.toFixed(1)+'초':'SP '+ULTIMATES[id].cost;
+    button.querySelector('small')!.textContent=status;
+    button.classList.toggle('active',active);
+    button.title=ULTIMATES[id].name+' · '+status+' · 클릭 / 터치로 사용';
+  });
   el('level').textContent='LV. '+m.level;
   const buffs=m.field.buffs;
   const active=(Object.keys(buffs) as Buff[]).filter(id=>buffs[id]>0);
@@ -338,29 +452,25 @@ function paintUI(force=false){
   }
   el('timer').textContent=timeText(m.stageTime);
   el('kills').textContent=String(m.kills);
+  el('soul').textContent='SP '+m.soul;
+  for(const tile of Array.from(el('spells').querySelectorAll<HTMLElement>('[data-spell]'))){
+    const id=tile.dataset.spell as SpellId;
+    const clock=m.attackClock(id);
+    tile.style.setProperty('--cooldown',Math.min(100,100*clock.remaining/clock.duration)+'%');
+    tile.querySelector('.cooldown-label')!.textContent=id==='orbit'||id==='garden'?'상시':clock.remaining>0?clock.remaining.toFixed(1):'준비';
+  }
+  show('next-stage',m.bossDefeated&&m.phase==='playing');
+  btn('next-stage').textContent=m.stageIndex===m.stages.length-1?'전투 종료 ✓':'다음 스테이지 →';
   el('hp-number').textContent=Math.ceil(p.hp)+' / '+p.maxHp;
   el('hp-bar').style.width=(100*p.hp/p.maxHp)+'%';
   el('xp-number').textContent=m.xp+' / '+m.xpNeed;
   el('xp-bar').style.width=Math.min(100,100*m.xp/m.xpNeed)+'%';
-  if(learned.dataset.ids!==m.learned.join()){
-    learned.dataset.ids=m.learned.join();
-    learned.innerHTML=m.learned.map(id=>`<option value="${id}">${ULTIMATES[id].name}</option>`).join('');
-  }
-  learned.hidden=true;
-  learned.value=m.ultimateId;
-  if(el('sigil').dataset.id!==m.ultimateId){
-    el('sigil').dataset.id=m.ultimateId;
-    el('sigil').innerHTML=emblem(m.ultimateId);
-  }
-  el('ability').textContent=ULTIMATES[m.ultimateId].name;
-  if(m.phase==='won'&&m.stages===STAGES&&difficulty.options[1].disabled){
+  if(m.phase==='won'&&m.stages===STAGES&&!clears.easy){
     unlockNormal();try{localStorage.setItem('nova-easy-cleared','1')}catch{}
   }
-  if(m.phase==='won'&&m.stages===NORMAL_STAGES&&difficulty.options[2].disabled){
+  if(m.phase==='won'&&m.stages===NORMAL_STAGES&&!clears.normal){
     unlockHard();try{localStorage.setItem('nova-normal-cleared','1')}catch{}
   }
-  btn('awaken').disabled=!(model&&m.ultimateReady&&m.phase==='playing');
-  el('awaken-status').textContent=!m.ultimateUnlocked?'2스테이지 클리어 시 해금':m.activeUltimate?'발동 중 '+Math.ceil(m.activeUltimate.spec.duration-m.activeUltimate.age)+'초':m.awakenCooldown>0?Math.ceil(m.awakenCooldown)+'초 후 준비':'사용 가능';
   const boss=m.boss;
   show('boss-meter',!!boss);
   el('boss-hp').style.width=(boss?100*boss.hp/boss.maxHp:0)+'%';
@@ -378,6 +488,14 @@ function paintUI(force=false){
     el('pause-info').textContent=m.stage.name+' · '+timeText(m.stageTime)+' / '+timeText(m.stage.duration);
   }
   if((m.phase==='won'||m.phase==='lost')&&(lastPhase!==m.phase||force)){
+    if(m.phase==='won'){
+      clears[runDifficulty]=true;
+      runTP=awardClearTP(profile,victoryId,runDifficulty)||runTP;
+      try{localStorage.setItem('nova-'+runDifficulty+'-cleared','1')}catch{}
+    }
+    show('result-reward',runTP>0);
+    show('result-save',true);
+    if(runTP>0)el('result-reward').innerHTML='<span><strong>완주 보상 +'+runTP+' TP</strong>보유 TP '+profile.tp+' · 설정에서 탈리스만 성장</span>';
     el('result-stage').textContent=el('stage-number').textContent+' · '+m.stage.name;
     el('result-title').textContent=m.phase==='won'?'모든 스테이지 클리어':'별빛이 잠들다';
     const outOfTime=m.phase==='lost'&&m.stageTime>=m.stage.duration;
@@ -386,6 +504,7 @@ function paintUI(force=false){
     if(m.phase==='won'&&m.stages===NORMAL_STAGES)el('result-info').textContent+=' · 어려움 난이도 해금';
     if(m.phase==='won')el('result-info').textContent+=' · 습득 '+ULTIMATES[m.ultimateId].name;
     if(m.kills>best){best=m.kills;try{localStorage.setItem('nova-best-kills',String(best))}catch{}}
+    saveProfile();
     updateMusic();
   }
   if(m.phase!=='playing'||!model)stick.reset();
@@ -405,7 +524,7 @@ class AstralScene extends Phaser.Scene {
   constructor(){super('astral')}
   preload(){
     this.load.spritesheet('walk',asset('enemies/walk.webp'),{frameWidth:192,frameHeight:192});
-    for(const key of [...itemKinds,'butterfly','garden'])this.load.image(key,asset('icons/'+key+'.webp'));
+    for(const key of [...itemKinds,'butterfly'])this.load.image(key,asset('icons/'+key+'.webp'));
     this.load.spritesheet('lyra',asset(LYRA_SHEET.path),{frameWidth:LYRA_SHEET.frameSize,frameHeight:LYRA_SHEET.frameSize});
     this.load.spritesheet('lyra-run',asset(LYRA_RUN.path),{frameWidth:LYRA_RUN.frameSize,frameHeight:LYRA_RUN.frameSize});
     STAGES.forEach((s,i)=>this.load.image('map'+i,asset(s.map)));
@@ -518,19 +637,42 @@ class AstralScene extends Phaser.Scene {
           .lineStyle(6,0x531733,.8).strokeCircle(f.x,f.y,f.r)
           .lineStyle(3,f.color,1).strokeCircle(f.x,f.y,f.r)
           .lineStyle(2,0xffebcb,.9).strokeCircle(f.x,f.y,f.r*t);
+        for(let i=0;i<8;i++){
+          const angle=i*Math.PI/4;
+          const x=f.x+Math.cos(angle)*f.r,y=f.y+Math.sin(angle)*f.r;
+          this.warnings.lineStyle(3,0xffb4a0,.85).lineBetween(x,y,f.x+Math.cos(angle)*f.r*.79,f.y+Math.sin(angle)*f.r*.79);
+        }
         continue;
       }
-      if(!f.spell)continue;
+      if(!f.spell||f.kind==='chain')continue;
       const g=this.dynamic,r=f.r,c=f.color;
       let flash=this.flashes.get(f);
       if(!flash){
-        flash=this.add.image(f.x,f.y,f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
+        const texture=f.spell==='thunder'?'ult-storm':f.spell==='flare'||f.spell==='bomb'?'ult-meteor':f.spell==='boss'?'ult-seal':f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact';
+        flash=this.add.image(f.x,f.y,texture).setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
         this.flashes.set(f,flash);
       }
       const size=r*(1.45+t*.9);
       flash.setTint(c).setRotation(f.angle+t*.45).setDisplaySize(size,size).setAlpha(a*(f.spell==='awaken'?.4:.9));
       g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
-      if(f.spell==='orbit'||f.spell==='sunwheel'){
+      if(f.spell==='thunder'||f.spell==='boss'||f.spell==='bomb'||(f.spell==='flare'&&f.kind==='burst')){
+        const thunder=f.spell==='thunder',boss=f.spell==='boss';
+        const color=thunder?0xaedaff:boss?m.stage.tint===0xffffff?0xff7199:m.stage.tint:0xffa54a;
+        g.fillStyle(color,.18*a).fillCircle(0,0,r);
+        g.lineStyle(12,color,.42*a).strokeCircle(0,0,r*(.3+.7*t));
+        g.lineStyle(3,0xfff5dc,.9*a).strokeCircle(0,0,r*(.3+.7*t));
+        for(let i=0;i<14;i++){
+          g.rotateCanvas(Math.PI/7);
+          const d=r*(.35+.6*t),j=Math.sin(i*8+t*14)*r*.13;
+          if(thunder){
+            g.lineStyle(8,color,.6*a).lineBetween(0,0,d*.42,j).lineBetween(d*.42,j,d*.7,-j).lineBetween(d*.7,-j,d,0);
+            g.lineStyle(2,0xffffff,a).lineBetween(0,0,d*.42,j).lineBetween(d*.42,j,d*.7,-j).lineBetween(d*.7,-j,d,0);
+          }else{
+            g.fillStyle(color,.85*a).fillTriangle(d*.35,-9,d*.35,9,d,0);
+            g.fillStyle(0xfff0bd,.9*a).fillTriangle(d*.45,-3,d*.45,3,d*.9,0);
+          }
+        }
+      }else if(f.spell==='orbit'||f.spell==='sunwheel'){
         const turn=f.spell==='orbit'?1:-1;
         g.rotateCanvas(turn*t*2);
         for(let i=0;i<3;i++){
@@ -614,14 +756,19 @@ class AstralScene extends Phaser.Scene {
       g.restore();
     }
     for(const f of m.fx){
-      if(f.kind==='warn'||(f.spell&&f.kind==='spark'))continue;
+      if(f.kind==='warn'||f.kind==='chain'||(f.spell&&f.kind==='spark'))continue;
       const a=f.life/f.maxLife,r=f.r,c=f.color;
       g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
       if(f.kind==='beam'){
         g.lineStyle(f.width*2,c,.26*a).lineBetween(0,0,r,0);
+        g.lineStyle(f.width*3,0x8b7dff,.14*a).lineBetween(0,0,r,0);
         g.lineStyle(5,0xa989ff,a).lineBetween(0,-6,r,-6);
         g.lineStyle(5,0x63fff3,a).lineBetween(0,6,r,6);
         g.lineStyle(6,0xffffff,a).lineBetween(0,0,r,0);
+        for(let i=1;i<=5;i++){
+          const x=r*i/6,span=14*a;
+          g.fillStyle(0xd9ffff,.72*a).fillTriangle(x-span,0,x,span,x+span,0).fillTriangle(x-span,0,x,-span,x+span,0);
+        }
       }else if(f.kind==='rift'){
         const w=f.width;
         g.fillStyle(0xa983fe,.19*a).fillRoundedRect(-w,-w,r+2*w,2*w,w);
@@ -671,6 +818,9 @@ class AstralScene extends Phaser.Scene {
     g.fillStyle(0x071325,.24).fillEllipse(p.x,ground,58,18);
     g.fillStyle(0x020b1c,lift?.35:.64).fillEllipse(p.x,ground,lift?33:43,lift?9:12);
     g.lineStyle(1.5,m.ultimateReady?0xffdf92:0x76d6ec,.68).strokeEllipse(p.x,ground,56,17);
+    g.save().translateCanvas(p.x,p.y).rotateCanvas(m.facingAngle)
+      .fillStyle(0x07182c,.85).fillTriangle(55,0,42,-8,42,8)
+      .fillStyle(0x9cf2ee,.95).fillTriangle(53,0,44,-5,44,5).restore();
     if(m.evolved.size)g.lineStyle(1,0xffd69c,.42).strokeEllipse(p.x,ground,66,21);
   }
   get enemyFrames(){return Array.from(this.views.values(),v=>Number(v.frame.name))}
@@ -702,7 +852,7 @@ class AstralScene extends Phaser.Scene {
     // Sub-step large frames; background tab is paused by visibility handlers.
     if(m.phase==='playing'){
       const dx=Number(pressed('d','arrowright'))-Number(pressed('a','arrowleft')),dy=Number(pressed('s','arrowdown'))-Number(pressed('w','arrowup'));
-      let remaining=Math.min(delta/1000,.12);while(remaining>1e-9){const dt=Math.min(remaining,.025);m.step(dt,stick.input.x||stick.input.y?stick.input:{x:dx,y:dy});remaining-=dt}
+      let remaining=Math.min(delta/1000,.12);while(remaining>1e-9){const dt=Math.min(remaining,.025);m.step(dt,stick.input.x||stick.input.y?stick.input:keyboardMovement.read(dx,dy,_now));remaining-=dt}
     }
     this.syncStage(m);
     this.dynamic.clear();const g=this.dynamic,p=m.player;
@@ -734,8 +884,8 @@ class AstralScene extends Phaser.Scene {
         g.fillStyle(0xffefec).fillTriangle(9,0,-6,-5,-6,5).restore();
       }
     }
-    if(this.inBossFight!==m.bossSpawned){
-      this.inBossFight=m.bossSpawned;
+    if(this.inBossFight!==!!m.boss){
+      this.inBossFight=!!m.boss;
       updateMusic();
     }
     const ult=m.activeUltimate;
@@ -750,11 +900,11 @@ new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor
 if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1'){
   const api={
     snapshot:()=>model?{
-      time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,
-      phase:model.phase,xpNeed:model.xpNeed,level:model.level,spells:{...model.spells},passives:{...model.passives},
+      time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,bonuses:model.bonuses,
+      phase:model.phase,learned:[...model.learned],bossKills:model.bossKills,tp:profile.tp,xpNeed:model.xpNeed,level:model.level,spells:{...model.spells},passives:{...model.passives},
       evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss,
       playingAudio:scene?.sound.getAllPlaying().map(s=>s.key),
-      ultimate:model.activeUltimate?.id,cooldown:model.awakenCooldown,viewport:[model.viewWidth,model.viewHeight],
+      ultimate:model.activeUltimate?.id,cooldown:model.awakenCooldown,soul:model.soul,bossDefeated:model.bossDefeated,viewport:[model.viewWidth,model.viewHeight],
       items:model.field.items,buffs:model.field.buffs,gardens:model.gardens.length,
       enemyFrames:scene?.enemyFrames,
       pose:scene?.displayedPose,shots:model.bullets.map(({spell,vx,vy})=>({spell,vx,vy}))
@@ -771,6 +921,8 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
       if(!model?.boss||model.phase!=='playing')return;
       model.boss.hp=0;model.step(.02,{x:0,y:0});paintUI(true);
     },
+    advanceStage:()=>{model?.advanceStage();paintUI(true)},
+    grantSoul:(amount:number)=>{if(model)model.soul+=amount;paintUI(true)},
     spawn:(kind:'wisp'|'construct'|'eclipse',dx?:number,dy?:number)=>{
       if(model)model.spawn(kind,dx===undefined?undefined:{x:model.player.x+dx,y:model.player.y+(dy??0)});
     },

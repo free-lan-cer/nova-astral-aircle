@@ -6,13 +6,17 @@ export interface Stage {
  pattern:'pulse'|'roots'|'line'|'cross'|'eclipse'|'tide'|'clock'|'thorns'|'storm'|'nova'|'spiral'|'fault';
  waves:readonly {at:number;interval:number;count:number;constructChance:number}[];
 }
-export const STAGE_SECONDS=240;
-export const WAVE_RATE=1.86;
-// Intervals are baseline seconds per group. Apply the campaign multiplier once.
+export const STAGE_SECONDS=180;
+export const BOSS_SECONDS=120;
+export const gemValue=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
+let stageNumber=0;
 function stage(spec:Omit<Stage,'duration'|'wavesEnd'|'bossAt'>):Stage{
+ const index=stageNumber++;
+ const last=spec.waves.at(-1)!.at;
  return {...spec,duration:STAGE_SECONDS,wavesEnd:STAGE_SECONDS-5,
-  bossAt:spec.waves[spec.waves.length-1].at,
-  waves:spec.waves.map(w=>({...w,interval:w.interval/WAVE_RATE}))};
+  bossHp:Math.round(spec.bossHp*1.1),bossAt:BOSS_SECONDS,
+  waves:spec.waves.map((w,i)=>({...w,at:Math.round(w.at/last*BOSS_SECONDS),
+    interval:w.count/((1.05+index*.66)*(1+i*.15))}))};
 }
 export const STAGES:readonly [Stage,...Stage[]]=[stage({
  name:'별의 성소',map:'maps/sanctuary.webp',width:2304,height:1536,
@@ -130,7 +134,7 @@ export const NORMAL_STAGES:readonly [Stage,...Stage[]]=[
  normalStage(STAGES[0]),...STAGES.slice(1).map(normalStage),
  ...beyond.map(([name,bossName,source,tint],i):Stage=>({
    ...STAGES[source],name,bossName,tint,pattern:'spiral',health:6+i*.4,speed:1.36+i*.025,
-   bossHp:34000+i*2200,waves:STAGES[9].waves.map(w=>({...w,count:w.count+1,interval:w.interval*.93}))
+   bossHp:37400+i*2420,waves:STAGES[9].waves.map(w=>({...w,count:w.count+1,interval:w.interval/(1.03+i*.04)}))
  }))
 ];
 const finalFrontiers=[
@@ -146,41 +150,43 @@ export const HARD_STAGES:readonly [Stage,...Stage[]]=[
  hardStage(NORMAL_STAGES[0]),...NORMAL_STAGES.slice(1).map(hardStage),
  ...finalFrontiers.map(([name,bossName,source,tint],i):Stage=>({
    ...NORMAL_STAGES[14],map:STAGES[source].map,name,bossName,tint,pattern:'fault',
-   health:9+i*.5,speed:1.54+i*.025,bossHp:49000+i*2900,
-   waves:NORMAL_STAGES[14].waves.map(w=>({...w,count:w.count+2,interval:w.interval*.9}))
+   health:9+i*.5,speed:1.54+i*.025,bossHp:53900+i*3190,
+   waves:hardStage(NORMAL_STAGES[14]).waves.map(w=>({...w,count:w.count+2,interval:w.interval/(1+i*.035)}))
  }))
 ];
 export const GROWTH={first:20,increment:36,curve:.5,minGap:6};
 export const MAX_SPELLS=5;
 export const SPELLS={
- star:{name:'별빛 화살',unlockedAt:1,element:'빛',description:'이동 방향으로 쏘고 멈추면 적을 추적합니다.',color:0x80edfa,cooldown:.65,damage:28,max:1,range:490,speed:680,width:8},
+ star:{name:'별빛 화살',unlockedAt:1,element:'빛',description:'마지막으로 바라본 방향으로 직선 화살을 계속 발사합니다.',color:0x80edfa,cooldown:.65,damage:28,max:1,range:490,speed:680,width:8},
  frost:{name:'고드름 부채',unlockedAt:1,evolution:{name:'눈보라',description:'별마다 고드름이 한 발 늘고 부채 범위가 넓어집니다.'},element:'냉기',description:'고드름 세 개가 부채꼴로 날아가 적을 꿰뚫고 느리게 합니다.',color:0x96bfff,cooldown:2.25,damage:28,max:5,range:360,speed:510,width:10},
  orbit:{name:'달빛 낫',unlockedAt:1,evolution:{name:'초승달 춤',description:'별이 늘면 낫의 수와 회전 반경이 커집니다.'},element:'궤도',description:'두 자루의 낫이 리라 주위를 돌며 닿은 적을 벱니다.',color:0xffdb86,cooldown:.48,damage:20,max:5,range:78,width:28},
- butterfly:{name:'별나비',unlockedAt:3,evolution:{name:'은하 나비떼',description:'별이 늘면 나비 수와 추적 사거리가 증가합니다.'},element:'유도',description:'두 마리가 곡선을 그리며 적을 추적하고, 표적이 사라지면 다른 적을 찾습니다.',color:0xff99fc,cooldown:1.3,damage:32,max:5,range:840,speed:440,width:12},
- garden:{name:'가시 정원',unlockedAt:4,evolution:{name:'장미 성채',description:'정원이 넓어지고 가시에 맞은 일반 적을 잠시 묶습니다.'},element:'자연',description:'3초간 바닥에 가시가 자라 범위 안의 적에게 반복 피해를 주고 둔화합니다.',color:0x76ef92,cooldown:3.8,damage:21,max:5,range:355,radius:137,evolvedRadius:149,duration:3,interval:.5},
+ butterfly:{name:'별나비',unlockedAt:3,evolution:{name:'은하 나비떼',description:'별이 늘면 나비 수와 추적 사거리가 증가합니다.'},element:'유도',description:'두 마리가 곡선을 그리며 적을 추적하고, 표적이 사라지면 다른 적을 찾습니다.',color:0xff99fc,cooldown:1.3,damage:36,max:5,range:880,speed:470,width:14},
+ garden:{name:'서리 결계',unlockedAt:4,evolution:{name:'빙결 성역',description:'별마다 결계가 조금 넓어지고 일반 적을 잠시 동결합니다.'},element:'냉기',description:'리라를 따라다니는 작은 서리 영역입니다. 0.5초마다 냉기 피해를 주고 적을 느리게 합니다.',color:0x94e5ff,cooldown:.5,damage:24,max:5,range:0,radius:115,evolvedRadius:121,interval:.5},
+ chain:{name:'연쇄 번개',unlockedAt:4,evolution:{name:'폭풍 사슬',description:'별마다 전이 대상이 하나씩 늘고 번개가 닿는 거리가 증가합니다.'},element:'연쇄 전격',description:'가까운 적에게 번개를 쏜 뒤 주변 적 5명까지 차례로 전이합니다. 뒤쪽의 적도 자동으로 포착합니다.',color:0x83dfff,cooldown:2.4,damage:38,max:5,range:460,jumpRange:190,targets:5},
+ thunder:{name:'천둥 고리',unlockedAt:5,evolution:{name:'폭풍 결계',description:'별마다 번개가 닿는 반경이 12씩 늘어납니다.'},element:'전격',description:'주변의 적에게 전격 충격파를 터뜨리고 잠깐 기절시킵니다.',color:0x9cbcff,cooldown:3.2,damage:43,max:5,range:0,radius:164},
  flare:{name:'불꽃 꼬리별',unlockedAt:4,evolution:{name:'혜성 폭발',description:'별마다 폭발 반경이 12씩 늘고 주변에도 온전한 피해를 줍니다.'},element:'화염',description:'불덩이가 곧게 날아가 처음 맞은 적 주변에서 터집니다.',color:0xff976f,cooldown:1.45,damage:48,max:5,range:690,speed:500,width:13,blast:105},
  gravity:{name:'별의 틈',unlockedAt:4,evolution:{name:'갈라진 별',description:'별이 늘면 균열의 수와 사거리가 증가합니다.'},element:'공간',description:'적을 균열로 끌어당깁니다. 보스는 끌려오지 않고 3배 피해를 받습니다.',color:0xbca4ff,cooldown:2.9,damage:42,bossMultiplier:3,max:5,range:450,width:96},
- prism:{name:'무지개 광선',unlockedAt:7,evolution:{name:'오로라',description:'별이 늘면 광선 수와 사거리가 증가합니다.'},element:'빛·냉기',description:'세 갈래 빛으로 적을 꿰뚫고 느리게 합니다. 멈추면 전방의 가까운 적을 조준합니다.',color:0xaef8dc,cooldown:.95,damage:45,max:5,range:640,width:15},
+ prism:{name:'무지개 광선',unlockedAt:7,evolution:{name:'오로라',description:'별이 늘면 광선 수와 사거리가 증가합니다.'},element:'빛·냉기',description:'두 갈래 빛으로 적을 꿰뚫고 느리게 합니다. 멈추면 전방의 가까운 적을 조준합니다.',color:0xaef8dc,cooldown:1.15,damage:45,max:5,range:640,width:15},
  sunwheel:{name:'불꽃 부메랑',unlockedAt:7,evolution:{name:'쌍둥이 불꽃',description:'별이 늘면 부메랑 수와 왕복 사거리가 증가합니다.'},element:'화염·궤도',description:'날아갈 때와 돌아올 때 한 번씩 적을 벱니다.',color:0xffc766,cooldown:1.4,damage:36,max:5,range:330,speed:720,width:34}
 } as const;
 export type SpellId=keyof typeof SPELLS;
 export const PASSIVES={
  vigor:{name:'별빛 갑옷',description:'최대 체력과 현재 체력이 20 늘어납니다.',max:5,icon:'vigor'},
  haste:{name:'바람걸음',description:'이동 속도가 22 늘어납니다.',max:5,icon:'haste'},
- power:{name:'별의 힘',description:'모든 공격 마법의 피해가 10% 늘어납니다.',max:5,icon:'power'},
- focus:{name:'빠른 주문',description:'공격 마법의 재사용 대기 시간이 6% 줄어듭니다.',max:5,icon:'focus'},
+ power:{name:'별의 힘',description:'모든 기본마법의 피해가 10% 늘어납니다.',max:5,icon:'power'},
+ focus:{name:'빠른 주문',description:'기본마법의 재사용 대기 시간이 6% 줄어듭니다.',max:5,icon:'focus'},
  magnet:{name:'별빛 자석',description:'결정을 끌어당기는 거리가 35 늘어납니다.',max:5,icon:'magnet'},
  armor:{name:'달의 방패',description:'받는 피해가 1 줄어듭니다.',max:5,icon:'armor'},
  regen:{name:'새싹',description:'전투 중 5초마다 체력을 1 회복합니다.',max:5,icon:'regen'},
  wisdom:{name:'별 읽기',description:'결정에서 얻는 경험치가 8% 늘어납니다.',max:5,icon:'wisdom'}
 } as const;
 export type PassiveId=keyof typeof PASSIVES;
-export type UpgradeId=SpellId|PassiveId|'heal'|`evolve:${SpellId}`;
+export type UpgradeId=SpellId|PassiveId|`evolve:${SpellId}`;
 export const ENEMIES={
- runner:{name:'황혼 추적자',hp:48,speed:142,radius:18,xp:6,damage:13},
- wisp:{name:'그림자 정령',hp:23,speed:76,radius:19,xp:4,damage:9},
- construct:{name:'수정 수호체',hp:68,speed:51,radius:25,xp:9,damage:15},
- eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:40,radius:54,xp:50,damage:24}
+ runner:{name:'황혼 추적자',hp:48,speed:112,radius:18,xp:6,damage:13},
+ wisp:{name:'그림자 정령',hp:23,speed:60,radius:19,xp:4,damage:9},
+ construct:{name:'수정 수호체',hp:68,speed:41,radius:25,xp:9,damage:15},
+ eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:34,radius:54,xp:50,damage:24}
 } as const;
 export type EnemyKind=keyof typeof ENEMIES;
 export const LYRA_SHEET={path:'characters/lyra-directions.webp',frameSize:192};

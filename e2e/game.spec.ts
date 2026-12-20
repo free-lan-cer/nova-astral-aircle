@@ -53,7 +53,7 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
  expect(await music.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);
  await page.locator('#bgm').fill('40');
  await page.locator('#sfx').fill('0');
- await page.locator('#settings button').click();
+ await page.locator('#settings form button').click();
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.volume)).toBeCloseTo(.092);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(false);
  const start=await page.evaluate(()=> (window as any).__NOVA_HARNESS__.snapshot());
@@ -69,8 +69,8 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
  expect(Object.keys(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().passives))).toHaveLength(1);
  await expect(page.locator('#spells .empty-slot')).toHaveCount(5);
  await expect(page.locator('#level')).toHaveText('LV. 2');
- await expect(page.locator('#awaken')).toBeDisabled();
- await expect(page.locator('#awaken-status')).toHaveText('2스테이지 클리어 시 해금');
+ await expect(page.locator('#awaken')).toHaveCount(0);
+ await expect(page.locator('#ultimate-list')).toHaveText('2스테이지 클리어 시 습득');
  await page.keyboard.press('q');
  expect(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().cooldown)).toBe(0);
  // Grant one level at a time, advancing the combat clock past the choice cooldown.
@@ -82,7 +82,7 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
    },lv);
    await page.locator('.choice').first().click();
  }
- await expect(page.locator('#awaken')).toBeDisabled();
+ await expect(page.locator('#awaken')).toHaveCount(0);
  await page.keyboard.press('Escape');await expect(page.locator('#pause-panel')).toBeVisible();await capture('pause');expect(await music.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);await page.getByRole('button',{name:'계속하기',exact:true}).last().click();await expect(page.locator('#pause-panel')).toBeHidden();
  for(let lv=8;lv<=22;lv++){
    await page.evaluate(level=>{
@@ -102,13 +102,13 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
  await expect(page.locator('#spells > *')).toHaveCount(5);
  for(let stage=0;stage<10;stage++){
    await expect(page.locator('#stage-number')).toContainText('STAGE '+(stage+1));
-   if(stage===2){await expect(page.locator('#awaken')).toBeEnabled();await page.keyboard.press('q')}
+   if(stage===2){await page.evaluate(()=>(window as any).__NOVA_HARNESS__.grantSoul(450));await expect(page.locator('#ultimate-list .ready')).toHaveCount(1);await page.locator('#ultimate-list button').click()}
    // A previous boss's XP can open a real level-up on the first frame of this stage.
    await page.evaluate(()=>{
      const api=(window as any).__NOVA_HARNESS__;
      const state=api.snapshot();
      if(state.phase==='upgrade')api.choose(state.options[0]);
-     api.setTime(200);
+     api.setTime(120);
    });
    if(await page.locator('#upgrade').isVisible())await page.locator('.choice').first().click();
    await expect(page.locator('#boss-meter')).toBeVisible();
@@ -117,18 +117,21 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
    await page.evaluate(()=>{
      const api=(window as any).__NOVA_HARNESS__;
      api.defeatBoss();
+     if(api.snapshot().phase==='upgrade')api.choose(api.snapshot().options[0]);
    });
+   await expect(page.locator('#next-stage')).toBeVisible();
+   await page.locator('#next-stage').click();
  }
  await expect(page.locator('#result-title')).toHaveText('모든 스테이지 클리어');
  await capture('result');
  expect(await music.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);
  await page.locator('#retry').click();
- await expect(page.locator('#awaken-status')).toHaveText('2스테이지 클리어 시 해금');
+ await expect(page.locator('#ultimate-list')).toHaveText('2스테이지 클리어 시 습득');
  await expect(page.locator('#level')).toHaveText('LV. 1');
  await expect(page.locator('#boss-meter')).toBeHidden();
  await expect(page.locator('#stage-name')).toHaveText('별의 성소');
  expect(Object.keys(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().passives))).toHaveLength(0);
- await page.evaluate(()=> (window as any).__NOVA_HARNESS__.setTime(240));
+ await page.evaluate(()=> (window as any).__NOVA_HARNESS__.setTime(180));
  await expect(page.locator('#result-info')).toContainText('시간 내 보스 격파 실패');
  expect(errors).toEqual([]);
 });
@@ -140,28 +143,26 @@ test.describe('mobile',()=>{
    page.on('pageerror',e=>errors.push(String(e)));
    const capture=async(name:string)=>page.screenshot({path:testInfo.outputPath(name+'.png')});
    await page.goto('/?harness=1');
-   await page.locator('[data-id="ice"]').tap();
    await expect(page.locator('#start')).toBeEnabled();
    await capture('mobile-home');
    await page.locator('#start').tap();
    const snapshot=()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot());
    await expect.poll(async()=>{const [w,h]=(await snapshot()).viewport;return w/h}).toBeLessThan(.75);
-   await expect(page.locator('#awaken')).toBeDisabled();
-   const locked=(await page.locator('#awaken').boundingBox())!;
-   await page.touchscreen.tap(locked.x+20,locked.y+20);
+   await expect(page.locator('#awaken')).toHaveCount(0);
    expect((await snapshot()).cooldown).toBe(0);
    await prepareReward(page);
-   await expect(page.locator('#awaken')).toBeEnabled();
+   await expect(page.locator('#ultimate-list .ready')).toHaveCount(1);
    const client=await page.context().newCDPSession(page);
    const thumb={x:122,y:515,id:1};
    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:76,y:572,id:1}]});
    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[thumb]});
    await expect.poll(async()=>(await snapshot()).player.facing).toBe(7);
-   const box=(await page.locator('#awaken').boundingBox())!;
+   const box=(await page.locator('#ultimate-list button').boundingBox())!;
    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb,{x:box.x+20,y:box.y+20,id:2}]});
    await expect(page.locator('#stick')).toBeVisible();
-   await expect.poll(async()=>(await snapshot()).ultimate).toBe('ice');
+   await expect.poll(async()=>(await snapshot()).ultimate).toBe('void');
    expect((await snapshot()).player.steering).toBe(true);
+   expect((await snapshot()).player.facing).toBe(7);
    await capture('mobile-ice');
    await expect(page.locator('#stick')).toBeVisible();
    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -176,7 +177,7 @@ test.describe('mobile',()=>{
    await page.locator('.top [data-settings]').tap();
    await page.locator('#sfx').fill('21');
    await page.locator('#bgm').fill('0');
-   await page.locator('#settings button').tap();
+   await page.locator('#settings form button').tap();
    await expect.poll(async()=>(await snapshot()).phase).toBe('playing');
    await page.reload();
    await page.locator('#title [data-settings]').tap();
@@ -186,21 +187,23 @@ test.describe('mobile',()=>{
  });
 });
 
-test('the six selectable ultimates render in combat',async({page},testInfo)=>{
+test('six automatically learned ultimates can be selected and render in combat',async({page},testInfo)=>{
+ test.setTimeout(60000);
  const errors:string[]=[];
  page.on('pageerror',e=>errors.push(String(e)));
+ await page.addInitScript(()=>localStorage.setItem('nova-easy-cleared','1'));
  await page.goto('/?harness=1');
- await expect(page.locator('#picker img')).toHaveCount(6);
- for(const id of ['void','meteor','sun','storm','ice','blade']){
-   await page.locator('[data-id="'+id+'"]').click();
+ await expect(page.locator('#magic-open')).toHaveCount(0);
+ for(const [index,id] of ['void','meteor','sun','storm','ice','blade'].entries()){
+   await page.locator('[data-mode=normal]').click();
    await page.locator('#start').click();
-   await prepareReward(page);
+   await prepareReward(page,(index+1)*2);
    await page.evaluate(()=>{
      const api=(window as any).__NOVA_HARNESS__;
      for(let i=0;i<8;i++)api.spawn('construct',200*Math.cos(i*.785),200*Math.sin(i*.785));
      api.spawn('eclipse',260,40);
    });
-   await page.keyboard.press('q');
+   await page.locator('[data-ultimate='+id+']').click();
    await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().ultimate)).toBe(id);
    await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().playingAudio)).toContain('ult-'+id);
    if(id==='blade'){
@@ -216,7 +219,7 @@ test('the six selectable ultimates render in combat',async({page},testInfo)=>{
  expect(errors).toEqual([]);
 });
 
-test('walking enemies, field pickups, homing butterflies and a persistent garden',async({page},testInfo)=>{
+test('walking enemies, pickups, homing butterflies, permanent garden and chain lightning',async({page},testInfo)=>{
  const errors:string[]=[];
  page.on('pageerror',e=>errors.push(String(e)));
  await page.goto('/?harness=1');
@@ -242,41 +245,50 @@ test('walking enemies, field pickups, homing butterflies and a persistent garden
      api.setTime(level*8);
      if(api.snapshot().phase==='playing')api.grantXP(api.snapshot().xpNeed);
      const {options,spells}=api.snapshot();
-     const pick=['garden','butterfly'].find(k=>options.includes(k)&&!spells[k])??
+     const pick=['garden','butterfly','chain'].find(k=>options.includes(k)&&!spells[k])??
        options.find((k:string)=>['vigor','regen','armor','magnet','focus','power','haste','wisdom'].includes(k))??options[0];
      api.choose(pick);
-     if(api.snapshot().spells.garden&&api.snapshot().spells.butterfly)break;
+     if(api.snapshot().spells.garden&&api.snapshot().spells.butterfly&&api.snapshot().spells.chain)break;
    }
    api.spawn('construct',-170,-85);api.spawn('construct',-210,-65);
  });
  await expect(page.locator('#spells')).toContainText('별나비');
- await expect(page.locator('#spells')).toContainText('가시 정원');
- await page.waitForFunction(()=>{
-   const state=(window as any).__NOVA_HARNESS__.snapshot();
-   return state.gardens>0&&state.shots.some((b:{spell:string})=>b.spell==='butterfly');
- });
+ await expect(page.locator('#spells')).toContainText('서리 결계');
+ await expect(page.locator('#spells')).toContainText('연쇄 번개');
+ await expect(page.locator('[data-spell=garden] .cooldown-label')).toHaveText('상시');
+ await page.keyboard.down('a');
+ try{
+   await page.waitForFunction(()=>{
+     const state=(window as any).__NOVA_HARNESS__.snapshot();
+     return state.gardens>0&&state.shots.some((b:{spell:string})=>b.spell==='butterfly');
+   },undefined,{timeout:8000});
+ }finally{await page.keyboard.up('a')}
  await page.locator('#arena').screenshot({path:testInfo.outputPath('garden.png')});
+ await expect.poll(async()=>(await snapshot()).playingAudio).toContain('chain');
  expect(errors).toEqual([]);
 });
-async function prepareReward(page:import('@playwright/test').Page){
- await page.evaluate(()=>{
+async function prepareReward(page:import('@playwright/test').Page,stages=2){
+ await page.evaluate(stages=>{
    const a=(window as any).__NOVA_HARNESS__;
-   for(let i=0;i<2;i++){
-     a.setTime(200);
+   for(let i=0;i<stages;i++){
+     a.setTime(120);
      if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
      a.defeatBoss();
+     if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
+     a.advanceStage();
      a.setTime(10);
      if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
    }
- });
+   a.grantSoul(500);
+ },stages);
 }
 
 test('campaign victories unlock normal and hard after reload through stage twenty',async({page})=>{
  await page.goto('/?harness=1');
- await expect(page.locator('#difficulty option[value=normal]')).toBeDisabled();
- await expect(page.locator('#difficulty option[value=hard]')).toBeDisabled();
+ await expect(page.locator('[data-mode=normal]')).toBeDisabled();
+ await expect(page.locator('[data-mode=hard]')).toBeDisabled();
  for(const mode of ['easy','normal','hard']){
-   await page.locator('#difficulty').selectOption(mode);
+   await page.locator('[data-mode='+mode+']').click();
    await page.locator('#start').click();
    const total=mode==='easy'?10:mode==='normal'?15:20;
    for(let stage=0;stage<total;stage++){
@@ -284,16 +296,22 @@ test('campaign victories unlock normal and hard after reload through stage twent
      await page.evaluate(()=>{
        const a=(window as any).__NOVA_HARNESS__;
        if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
-       a.setTime(200);
+       a.setTime(120);
        if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
        a.defeatBoss();
+       if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
+       a.advanceStage();
      });
    }
    await expect(page.locator('#result')).toBeVisible();
+   await expect(page.locator('#result-reward')).toBeVisible();
+   const collection=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-talismans-v1')!));
+   expect(collection.tp).toBeGreaterThan(0);
    await page.reload();
-   await expect(page.locator('#difficulty option[value=normal]')).toBeEnabled();
-   if(mode==='easy')await expect(page.locator('#difficulty option[value=hard]')).toBeDisabled();
-   else await expect(page.locator('#difficulty option[value=hard]')).toBeEnabled();
+   await expect(page.locator('#magic-open')).toHaveCount(0);
+   await expect(page.locator('[data-mode=normal]')).toBeEnabled();
+   if(mode==='easy')await expect(page.locator('[data-mode=hard]')).toBeDisabled();
+   else await expect(page.locator('[data-mode=hard]')).toBeEnabled();
  }
 });
 test('ultimate icons cast directly on click or touch',async({page})=>{
@@ -304,7 +322,9 @@ test('ultimate icons cast directly on click or touch',async({page})=>{
  await prepareReward(page);
  await expect(page.locator('#ultimate-list button')).toHaveCount(1);
  await expect(page.locator('#ultimate-list .ready')).toHaveCount(1);
+ await page.keyboard.press('q');
+ expect(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().cooldown)).toBe(0);
  await page.locator('#ultimate-list button').click();
- await expect(page.locator('#awaken-status')).toContainText('발동 중');
+ await expect(page.locator('#ultimate-list .active')).toHaveCount(1);
  await expect(page.locator('#ultimate-list .ready')).toHaveCount(0);
 });

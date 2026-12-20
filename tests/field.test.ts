@@ -24,6 +24,23 @@ test('full HP consumes potion and crystal grants eight XP',()=>{
  const m=sandbox();take(m,'potion');take(m,'nova');
  assert.equal(m.field.items.length,0);assert.equal(m.xp,8);assert.equal(m.phase,'playing');
 });
+test('regular and golden crystals scale with the stage and kills award soul points',()=>{
+ const m=sandbox();m.stageIndex=5;
+ m.spawn('wisp',{x:m.player.x+200,y:m.player.y});m.enemies[0].hp=0;
+ m.step(.025,idle);
+ assert.equal(m.soul,1);assert.equal(m.gems[0].value,8);
+ take(m,'nova');assert.equal(m.xp,17);
+});
+test('thunder hits only enemies in its radius, stuns mobs and slows bosses',()=>{
+ const m=sandbox(),{x,y}=m.player;
+ m.spells.thunder=1;
+ m.spawn('construct',{x:x-80,y});m.spawn('construct',{x:x+250,y});m.spawn('eclipse',{x,y:y+100});
+ const [near,far,boss]=m.enemies;
+ m.step(.025,idle);
+ assert.ok(near.hp<near.maxHp&&near.stun>0);
+ assert.equal(far.hp,far.maxHp);assert.ok(boss.slow>0&&boss.stun===0);
+ assert.ok(m.fx.some(f=>f.spell==='thunder'));assert.ok(m.sounds.includes('thunder'));
+});
 test('vacuum attracts distant gems and buffs freeze, refresh and expire',()=>{
   const m=sandbox();
   m.gems=[{id:500,x:55,y:74,value:4}];
@@ -52,6 +69,7 @@ test('bomb kills nearby enemies and leaves distant enemies untouched',()=>{
   take(m,'bomb');
   assert.equal(m.kills,2);assert.equal(m.enemies.length,1);
   assert.equal(m.gems.length,2);
+ assert.ok(m.sounds.includes('bomb'));assert.ok(m.fx.some(f=>f.spell==='bomb'));
 });
 test('walking advances with real pursuit and freezes with stun and pause',()=>{
   for(const kind of ['wisp','construct','eclipse'] as const){
@@ -80,23 +98,52 @@ test('butterflies split targets, turn behind the player, reacquire and evolve to
   const evolved=sandbox();evolved.spells.butterfly=5;evolved.evolved.add('butterfly');
   evolved.step(.025,{x:1,y:0});assert.equal(evolved.bullets.length,3);
 });
-test('garden stays planted, hits six times, respects area and ends after three seconds',()=>{
+test('garden follows the player continuously, damages nearby enemies and freezes on pause',()=>{
   const m=sandbox(),{x,y}=m.player;
-  m.spells.garden=1;m.player.facing=0;
-  m.spawn('construct',{x:x+210,y});m.spawn('construct',{x:x+380,y});
+  m.spells.garden=1;
+  m.spawn('construct',{x:x+80,y});m.spawn('construct',{x:x+380,y});
   const [inside,outside]=m.enemies;
-  inside.hp=500;inside.stun=outside.stun=10;
+  inside.hp=500;inside.stun=outside.stun=100;
   m.step(.025,idle);
   const plot=m.gardens[0];
-  for(let i=1;i<120;i++)m.step(.025,{x:-1,y:0});
-  assert.equal(plot.x,x+210);assert.equal(inside.hp,500-6*SPELLS.garden.damage);
-  assert.equal(outside.hp,outside.maxHp);assert.equal(m.gardens.length,0);
+  assert.equal(inside.hp,500-SPELLS.garden.damage);
+  m.step(.025,{x:1,y:0});assert.equal(plot.x,m.player.x);assert.equal(plot.y,m.player.y);
+  for(let i=0;i<200;i++)m.step(.025,idle);
+  assert.equal(m.gardens.length,1);assert.ok(inside.hp<500-7*SPELLS.garden.damage);
+  assert.equal(outside.hp,outside.maxHp);
+  m.togglePause();const age=plot.age,hp=inside.hp;m.step(.05,{x:1,y:0});
+  assert.equal(plot.age,age);assert.equal(inside.hp,hp);
 });
 test('evolved garden roots ordinary foes and only slows bosses',()=>{
   const m=sandbox(),{x,y}=m.player;
   m.spells.garden=5;m.player.facing=0;m.evolved.add('garden');
-  m.spawn('construct',{x:x+200,y});m.spawn('eclipse',{x:x+340,y});
+  m.spawn('construct',{x:x+80,y});m.spawn('eclipse',{x:x+100,y});
   m.enemies[0].hp=500;m.step(.025,idle);
   assert.equal(m.gardens[0].radius,SPELLS.garden.evolvedRadius);
   assert.ok(m.enemies[0].stun>0);assert.ok(m.boss!.slow>0);assert.equal(m.boss!.stun,0);
+});
+test('chain lightning acquires behind the player and hits each reachable enemy only once',()=>{
+  const m=sandbox(),{x,y}=m.player;
+  m.spells.chain=1;m.player.facing=0;
+  for(const dx of [-80,-220,-360,-500,-640,-780]){
+    m.spawn('construct',{x:x+dx,y});
+    m.enemies.at(-1)!.hp=m.enemies.at(-1)!.maxHp=500;
+  }
+  m.spawn('construct',{x:x+150,y:y+450});
+  m.step(.025,idle);
+  assert.deepEqual(m.enemies.slice(0,6).map(e=>500-e.hp),[38,38,38,38,38,0]);
+  assert.equal(m.enemies.at(-1)!.hp,m.enemies.at(-1)!.maxHp);
+  assert.equal(m.fx.filter(f=>f.kind==='chain').length,5);
+  assert.ok(m.sounds.includes('chain'));assert.equal(m.player.facing,0);
+  assert.ok(m.attackClock('chain').remaining>0);
+});
+test('chain evolution extends the actual chain and waits for a target without spending cooldown',()=>{
+  const m=sandbox(),{x,y}=m.player;m.spells.chain=5;m.evolved.add('chain');
+  m.step(.025,idle);assert.equal(m.attackClock('chain').remaining,0);
+  for(let i=0;i<7;i++){
+    m.spawn('construct',{x:x+50+i*110,y});m.enemies.at(-1)!.hp=1000;
+  }
+  m.step(.025,idle);
+  assert.equal(m.fx.filter(f=>f.kind==='chain').length,6);
+  assert.equal(m.enemies.filter(e=>e.hp<1000).length,6);
 });

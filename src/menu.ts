@@ -1,6 +1,7 @@
 import { ITEMS,itemKinds } from './field.ts';
 import { asset, MAX_SPELLS, STAGES } from './data.ts';
-import { ULTIMATES, ultimateIds, starterIds, ultimateArt, type UltimateId } from './ultimates.ts';
+import { ULTIMATES, ultimateIds, ultimateArt, type UltimateId } from './ultimates.ts';
+import {clearTP} from './talismans.ts';
 
 export function emblem(id:UltimateId){
   return `<img src="${asset('effects/ult-'+ultimateArt(id)+'.webp')}" alt="">`;
@@ -20,38 +21,68 @@ const logo=`<svg viewBox="0 0 450 152" role="img" aria-label="NOVA">
 </svg>`;
 export const home=`
 <section id="title">
-  <img class="title-art" src="${asset('portraits/lyra.webp')}" alt="">
-  <div class="sky" aria-hidden="true"></div>
-  <nav><button id="guide-open">플레이 가이드</button><button data-settings>설정</button></nav>
-  <div class="title-copy">
-    <h1>${logo}</h1>
-    <label>난이도 <select id="difficulty"><option value="easy">쉬움 · 10스테이지</option><option value="normal" disabled>보통 · 쉬움 완주 후 해금</option><option value="hard" disabled>어려움 · 보통 완주 후 해금</option></select></label>
-    <div class="picker-label">2스테이지 클리어 보상 선택</div>
-    <div id="picker" role="group" aria-label="궁극기 선택">${starterIds.map(id=>
-      `<button data-id="${id}" aria-label="${ULTIMATES[id].name}" style="--accent:${ULTIMATES[id].color}">${emblem(id)}</button>`).join('')}</div>
-    <div id="selection" aria-live="polite"></div>
-    <button class="primary" id="start">전투 시작</button>
+  <div class="home-layout">
+    <header class="home-header"><h1>${logo}</h1><nav><button id="save-open">저장 / 불러오기</button><button id="guide-open">가이드</button><button data-settings>설정</button></nav></header>
+    <div class="home-content">
+      <figure class="hero-card">
+        <img class="title-art" src="${asset('portraits/lyra.webp')}" alt="별빛 마법사 리라">
+        <figcaption><span>별빛 마법사</span><h2>리라</h2><p>별의 성소에서 시작되는 여정</p></figcaption>
+      </figure>
+      <div class="preparation">
+        <section class="expedition-panel">
+          <div class="section-heading"><h2>전장 선택</h2><span id="route-summary">10스테이지 · 최대 30분</span></div>
+          <div id="difficulty-cards" role="group" aria-label="난이도 선택">
+            ${(['easy','normal','hard'] as const).map((mode,i)=>`<button class="battle-card" data-mode="${mode}" aria-pressed="${i===0}" ${i?'disabled':''}>
+              <img src="${asset(STAGES[[0,4,9][i]].map)}" alt="">
+              <span class="battle-card-title">${['쉬움','보통','어려움'][i]}<span class="mode-state"></span></span>
+              <span class="battle-card-route">${[10,15,20][i]}스테이지 · 최대 ${[30,45,60][i]}분</span>
+              <span class="battle-card-reward">완주 보상 +${clearTP[mode]} TP</span>
+              <span class="mode-access">${['바로 시작 가능','쉬움 완주 시 해금','보통 완주 시 해금'][i]}</span>
+            </button>`).join('')}
+          </div>
+        </section>
+        <div class="launch-bar"><span>드래그 또는 WASD로 이동</span><button class="primary" id="start">전투 시작 <span aria-hidden="true">→</span></button></div>
+      </div>
+    </div>
   </div>
 </section>
+<dialog id="talisman-dialog" aria-labelledby="talisman-heading">
+  <form method="dialog"><button>닫기</button></form>
+  <h2 id="talisman-heading">탈리스만 성장</h2><strong id="tp-balance">TP 0</strong>
+  <p>연결된 노드를 열고 강화하세요. 성장 효과는 다음 도전부터 모두 적용됩니다.</p>
+  <div class="tree-scroll"><div id="talisman-tree" role="group" aria-label="탈리스만 성장 트리"></div></div>
+  <div id="node-detail"></div><p id="talisman-status" role="status"></p><div id="global-bonuses" aria-label="영구 성장 능력치"></div>
+</dialog>
+<dialog id="save-dialog" aria-labelledby="save-heading">
+  <form method="dialog"><button>닫기</button></form>
+  <h2 id="save-heading">성장 기록 옮기기</h2><p>완주 기록, TP와 성장 트리를 다른 브라우저에서도 이어가세요.</p>
+  <label for="save-output">현재 저장 코드</label><textarea id="save-output" readonly rows="3" spellcheck="false"></textarea>
+  <button id="copy-save" class="secondary">코드 복사</button>
+  <label for="save-input">불러올 저장 코드</label><textarea id="save-input" rows="3" placeholder="NOVA 저장 코드 붙여 넣기" spellcheck="false" autocapitalize="off"></textarea>
+  <p id="save-preview"></p><button id="load-save" class="primary" disabled>기록 불러오기</button><p id="save-status" role="status"></p>
+</dialog>
 <dialog id="guide" aria-labelledby="guide-name">
   <form method="dialog"><button>닫기</button></form>
   <h2 id="guide-name">플레이 가이드</h2>
-  <p>전장을 드래그하거나 WASD / 방향키로 이동하며 발사합니다. 멈춰도 마지막 방향을 유지하며 전방의 가까운 적을 조준합니다. 2스테이지 클리어 후부터 궁극기 버튼이나 Q로 발동할 수 있습니다. ESC로 일시정지합니다.</p>
+  <p>전장을 드래그하거나 WASD / 방향키로 이동하며 발사합니다. 기본 공격은 마지막 방향으로 계속 직선 발사합니다. 기본마법은 하단에서 각각의 쿨타임을 확인할 수 있습니다. 짝수 스테이지 클리어마다 궁극마법을 순서대로 자동 습득합니다. 배운 마법의 아이콘을 클릭·터치해 사용하세요. 이동 드래그를 유지하면서 다른 손으로 마법을 사용할 수 있습니다. ESC로 일시정지합니다.</p>
   <p>결정을 모아 레벨을 올리세요. 별빛 화살은 고정 기본 공격입니다. 추가 마법은 최대 ${MAX_SPELLS}개까지 장착하고, 각 마법은 5레벨 후 진화할 수 있습니다. 2스테이지마다 진화 상한이 1단계 늘며 같은 마법의 다음 진화에는 5레벨의 성장이 필요합니다.</p>
-  <h3>궁극기</h3>
-  ${ultimateIds.map(id=>{const u=ULTIMATES[id];return `<p><b style="color:${u.color}">${u.name}</b> · ${u.duration}초 지속 · 재사용 ${u.cooldown}초<br>${u.effect}</p>`}).join('')}
+  <h3>궁극마법</h3>
+  ${ultimateIds.map(id=>{const u=ULTIMATES[id];return `<p><b style="color:${u.color}">${u.name}</b> · ${u.duration}초 지속 · 재사용 ${u.cooldown}초 · SP ${u.cost}<br>${u.effect}</p>`}).join('')}
   <p>보스는 흡입에 저항하며 동결과 기절은 둔화로 적용됩니다.</p>
+  <h3>탈리스만</h3>
+  <p>설정의 탈리스만 성장에서 트리를 엽니다. 난이도 완주 시 쉬움 10 TP, 보통 18 TP, 어려움 28 TP를 받고 선으로 연결된 노드를 해금·강화합니다. 각 노드는 3단계까지 강화하며 열린 노드의 효과가 모두 누적됩니다.</p>
+  <p>저장 코드에는 TP 잔액, 성장 트리, 완주 보상 지급 기록과 해금 기록이 포함됩니다. 이전 코드의 TP와 성장 단계도 이어받습니다.</p>
   <h3>필드 아이템</h3>
   <p>아이템 위로 이동해 획득하세요. 같은 효과를 다시 얻으면 시간이 갱신됩니다. 몬스터 처치 시 처음에는 1%, 이후 전장에 따라 감소하는 확률로 아이템이 떨어집니다.</p>
   ${itemKinds.map(id=>{const it=ITEMS[id];return `<p class="guide-item"><img src="${asset('icons/'+id+'.webp')}" alt=""><span>${it.name} · ${it.effect} ${it.seconds?it.seconds+'초':''}</span></p>`}).join('')}
   <h3>스테이지</h3>
-  <p>각 전장에서 4분 안에 보스를 쓰러뜨리면 다음 전장으로 이동합니다.</p>
+  <p>2분에 보스가 등장하고 3분에 전장이 끝납니다. 보스를 격파한 뒤 다음 스테이지 버튼으로 이동하거나 남은 시간 동안 파밍할 수 있습니다. 몬스터 격파당 SP 1, 보스 격파당 SP 25를 누적합니다. 소울 포인트(SP)는 궁극마법 발동에 소비합니다.</p>
   <ol class="journey">${STAGES.map(stage=>`<li><img loading="lazy" src="${asset(stage.map)}" alt="">${stage.name}</li>`).join('')}</ol>
   <div id="best-score"></div>
-  <p>Art by NOVA with VARCO 3D · Powered by VARCO Sound</p>
 </dialog>
 <dialog id="settings" aria-labelledby="settings-name">
   <form method="dialog"><button>닫기</button></form>
-  <h2 id="settings-name">소리 설정</h2>
+  <h2 id="settings-name">설정</h2>
   ${['배경음','효과음'].map((label,i)=>`<label>${label}<input type="range" min="0" max="100" id="${i?'sfx':'bgm'}"><output></output></label>`).join('')}
+  <button id="talismans-open" class="secondary">탈리스만 성장</button>
 </dialog>`;
