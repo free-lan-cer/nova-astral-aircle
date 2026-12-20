@@ -1,7 +1,7 @@
-:root{font-family:Inter,"Pretendard","Noto Sans KR",system-ui,sans-serif;color:#e9f3f5;background:#0a1323;font-synthesis:none;--muted:#8da7ba;--gold:#ffdc94;--teal:#8ce8e7;--line:#29435a}
+:root{font-family:Inter,"Pretendard","Noto Sans KR",system-ui,sans-serif;color:#e9f3f5;background:#0a1323;font-synthesis:none;--muted:#8da7ba;--gold:#ffdc94;--teal:#8ce8e7;--line:#29435a;overscroll-behavior:none}
 
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#233c56 0,#0a1323 55%)}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#233c56 0,#0a1323 55%);overscroll-behavior:none}
 button{font:inherit;cursor:pointer;color:inherit;border:1px solid #426078;background:#152a40;border-radius:8px;transition:background .15s,transform .15s}
 button:disabled{opacity:.38;cursor:default}
 button:hover:not(:disabled){background:#27455e;transform:translateY(-1px)}
@@ -159,7 +159,7 @@ p{font-size:clamp(11px,1.4cqw,16px);line-height:1.7;color:#bed2dc;margin:12px 0 
 }
 /* Title and utility panels */
 .home .shell,.home .top{visibility:hidden}
-.home{height:100dvh;overflow:hidden}
+.home{height:100dvh;overflow:hidden;overscroll-behavior:none}
 dialog{color:inherit;background:#101e33;padding:26px;border-radius:16px;width:min(550px,92vw);border:1px solid #60758e;max-height:84dvh}
 dialog::backdrop{background:#030b1bd9;backdrop-filter:blur(5px)}
 dialog form{float:right}

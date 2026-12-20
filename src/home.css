@@ -1,4 +1,4 @@
-#title{position:fixed;inset:0;z-index:10;overflow:auto;background:radial-gradient(ellipse at 6% 25%,#1c3244,transparent 55%),#0a1524;color:#e8eff0;scrollbar-color:#526878 #0a1524}
+#title{position:fixed;inset:0;z-index:10;overflow:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 6% 25%,#1c3244,transparent 55%),#0a1524;color:#e8eff0;scrollbar-color:#526878 #0a1524}
 .home-layout{width:min(1280px,100%);margin:auto;padding:24px 36px 32px}
 .home-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
 .home-header h1{width:144px;margin:0;line-height:0}

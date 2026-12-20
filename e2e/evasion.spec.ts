@@ -50,6 +50,19 @@ test('right-side touch does not take over the movement stick',async({page})=>{
   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
 });
 
+test('mobile root and title block browser overscroll while combat keeps touch steering',async({page})=>{
+  await page.goto('/?harness=1');
+  const styles=await page.evaluate(()=>({
+    root:getComputedStyle(document.documentElement).overscrollBehavior,
+    body:getComputedStyle(document.body).overscrollBehavior,
+    title:getComputedStyle(document.querySelector('#title')!).overscrollBehavior,
+    game:getComputedStyle(document.querySelector('#game')!).touchAction
+  }));
+  expect(styles).toEqual({root:'none',body:'none',title:'contain',game:'none'});
+  await page.locator('#start').tap();
+  await expect(page.locator('#arena')).toBeVisible();
+});
+
 test('fullscreen requests hidden browser UI then locks landscape, and can exit',async({page})=>{
   await page.addInitScript(()=>{
     let full:Element|null=null;

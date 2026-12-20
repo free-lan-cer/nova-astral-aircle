@@ -45,7 +45,7 @@ test('passive levels are separate, capped and reset with a new run',()=>{
  assert.deepEqual(new GameModel().passives,{});
 });
 
-test('passive caps extend with difficulty and power grows additively with a softer late slope',()=>{
+test('passive caps extend with difficulty and every level keeps its full gain',()=>{
  const easy=new GameModel(1,STAGES),normal=new GameModel(1,NORMAL_STAGES);
  assert.equal(easy.passiveLimit('power'),5);
  assert.equal(normal.passiveLimit('power'),8);
@@ -53,7 +53,7 @@ test('passive caps extend with difficulty and power grows additively with a soft
  normal.passives.vigor=5;normal.options=['vigor'];normal.phase='upgrade';normal.xp=normal.xpNeed;
  assert.ok(normal.choose('vigor'));
  assert.equal(normal.passives.vigor,6);
- assert.equal(normal.player.maxHp,110);
+ assert.equal(normal.player.maxHp,120);
  for(const [game,limit] of [[easy,5],[normal,8]] as const){
    game.passives.power=5;
    assert.equal(game.eligible('power'),limit>5);
@@ -69,7 +69,16 @@ test('passive caps extend with difficulty and power grows additively with a soft
    return 1000-target.hp;
  };
  assert.ok(Math.abs(measured(5)-28*1.5)<.001);
- assert.ok(Math.abs(measured(8)-28*1.65)<.001);
+ assert.ok(Math.abs(measured(8)-28*1.8)<.001);
+ const xpAt=(level:number)=>{
+   const m=new GameModel(1,NORMAL_STAGES);
+   m.passives.wisdom=level;m.spawnTimer=1000;
+   m.gems.push({id:1,x:m.player.x,y:m.player.y,value:10});
+   m.step(.025,{x:0,y:0});
+   return m.xp;
+ };
+ assert.equal(xpAt(5),14);
+ assert.equal(xpAt(8),16);
 });
 test('normal awards seven distinct ultimates for even stage victories',()=>{
  const m=new GameModel(1,NORMAL_STAGES);

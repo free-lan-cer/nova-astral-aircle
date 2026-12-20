@@ -26,6 +26,19 @@ test('the second boss briefly eases ordinary reinforcements until the first ulti
  assert.ok(encounterPlan(15,2,120).spawnScale>encounterPlan(15,1,120).spawnScale);
 });
 
+test('normal pressure climbs smoothly through the early and middle stages',()=>{
+ const first=encounterPlan(15,0,100),second=encounterPlan(15,1,100),third=encounterPlan(15,2,100),fourth=encounterPlan(15,3,100);
+ assert.ok(first.spawnScale<second.spawnScale);
+ assert.ok(second.spawnScale<third.spawnScale);
+ assert.ok(third.spawnScale<fourth.spawnScale);
+ assert.ok(third.speedScale<fourth.speedScale);
+ assert.ok(third.runnerChance<fourth.runnerChance);
+ for(let stage=3;stage<7;stage++){
+  const prior=encounterPlan(15,stage-1,100),next=encounterPlan(15,stage,100);
+  assert.ok(next.spawnScale/prior.spawnScale<1.16);
+ }
+});
+
 test('late populations cap at 360, 420 and 480, reserving a slot for the boss',()=>{
  for(const [stages,limit] of [[STAGES,360],[NORMAL_STAGES,420],[HARD_STAGES,480]] as const){
   const m=new GameModel(12,stages);m.stageIndex=stages.length-1;m.stageTime=140;

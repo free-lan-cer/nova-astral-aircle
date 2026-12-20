@@ -128,11 +128,12 @@ const beyond=[
  ['무너진 천문대','역행하는 별',6,0x91abff],
  ['여명의 왕좌','여명을 삼킨 왕',9,0xffdd88]
 ] as const;
-function normalStage(s:Stage):Stage{
- return {...s,health:s.health*1.12,bossHp:Math.round(s.bossHp*1.12),waves:s.waves.map(w=>({...w,interval:w.interval*.93}))};
+function normalStage(s:Stage,index:number):Stage{
+ const opening=index<3;
+ return {...s,health:s.health*(opening?1.07:1.12),bossHp:Math.round(s.bossHp*(opening?1.05:1.12)),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.93)}))};
 }
 export const NORMAL_STAGES:readonly [Stage,...Stage[]]=[
- normalStage(STAGES[0]),...STAGES.slice(1).map(normalStage),
+ normalStage(STAGES[0],0),...STAGES.slice(1).map((s,i)=>normalStage(s,i+1)),
  ...beyond.map(([name,bossName,source,tint],i):Stage=>({
    ...STAGES[source],name,bossName,tint,pattern:'spiral',health:6+i*.4,speed:1.36+i*.025,
    bossHp:31000+i*3300,waves:STAGES[9].waves.map(w=>({...w,count:w.count+1,interval:w.interval/(1.03+i*.04)}))
@@ -173,13 +174,13 @@ export const SPELLS={
 } as const;
 export type SpellId=keyof typeof SPELLS;
 export const PASSIVES={
- vigor:{name:'별빛 갑옷',description:'최대·현재 체력 +20. Lv. 6부터는 +10.',max:10,icon:'vigor'},
- haste:{name:'바람걸음',description:'이동 속도 +22. Lv. 6부터는 +11.',max:10,icon:'haste'},
- power:{name:'별의 힘',description:'기본마법 피해 +10%p. Lv. 6부터는 +5%p. 레벨별 증가량은 합산됩니다.',max:10,icon:'power'},
- magnet:{name:'별빛 자석',description:'결정 흡입 거리 +35. Lv. 6부터는 +18.',max:10,icon:'magnet'},
+ vigor:{name:'별빛 갑옷',description:'레벨마다 최대·현재 체력 +20.',max:10,icon:'vigor'},
+ haste:{name:'바람걸음',description:'레벨마다 이동 속도 +22.',max:10,icon:'haste'},
+ power:{name:'별의 힘',description:'레벨마다 기본마법 피해 +10%p. 레벨별 증가량은 합산됩니다.',max:10,icon:'power'},
+ magnet:{name:'별빛 자석',description:'레벨마다 결정 흡입 거리 +35.',max:10,icon:'magnet'},
  armor:{name:'달의 방패',description:'받는 피해가 1 줄어듭니다.',max:10,icon:'armor'},
  regen:{name:'새싹',description:'전투 중 5초마다 체력을 1 회복합니다.',max:10,icon:'regen'},
- wisdom:{name:'별 읽기',description:'결정 경험치 +8%p. Lv. 6부터는 +4%p.',max:10,icon:'wisdom'}
+ wisdom:{name:'별 읽기',description:'레벨마다 결정 경험치 +8%p.',max:10,icon:'wisdom'}
 } as const;
 export type PassiveId=keyof typeof PASSIVES;
 export type UpgradeId=SpellId|PassiveId|`evolve:${SpellId}`;
