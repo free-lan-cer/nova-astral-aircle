@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/sim.ts';
-import { W,H,STAGES,type SpellId } from '../src/data.ts';
+import { W,H,STAGES,SPELLS,type SpellId } from '../src/data.ts';
 
 const idle={x:0,y:0};
 test('camera and reinforcements stay in the world even in a corner',()=>{
@@ -21,7 +21,7 @@ test('clear advances only when another stage exists, carrying progress and reset
  const first=STAGES[0];
  const m=new GameModel(42,[first,{...first,name:'next',width:2000}]);
  m.time=m.stageTime=first.duration-.02;
- m.spells.frost=2;m.spells.star=5;m.evolved.add('star');m.passives.magnet=1;
+ m.spells.frost=2;m.spells.orbit=5;m.evolved.add('orbit');m.passives.magnet=1;
  m.level=11;
  m.step(.01,idle);
  m.boss!.hp=0;
@@ -32,7 +32,7 @@ test('clear advances only when another stage exists, carrying progress and reset
  assert.equal(m.bossSpawned,false);
  assert.equal(m.enemies.length+m.gems.length+m.bullets.length+m.fx.length,0);
  assert.equal(m.spells.frost,2);
- assert.equal(m.level,11);assert.equal(m.passives.magnet,1);assert.ok(m.evolved.has('star'));
+ assert.equal(m.level,11);assert.equal(m.passives.magnet,1);assert.ok(m.evolved.has('orbit'));
  assert.equal(m.player.x,1000);
 });
 test('stockpiled XP cannot reopen the choice panel immediately',()=>{
@@ -115,6 +115,7 @@ test('comet explodes on impact only, arrow does not splash',()=>{
 });
 test('boss warning and blast share the same centre while the player moves',()=>{
  const m=new GameModel();
+ m.field.items=[]; // Keep the dodge path clear of level-up pickups.
  m.stageTime=m.stage.bossAt;m.bossPulse=1.01;
  m.step(.025,idle);
  const warning=m.fx.find(f=>f.kind==='warn')!;
@@ -148,10 +149,13 @@ test('passive bonuses affect combat, gem reach and fractional XP without advanci
  m.spawnTimer=100;
  const p=m.player;
  m.spawn('construct',{x:p.x+20,y:p.y});
+ // Keep this target alive for two boosted hits to verify the cooldown and contact damage.
+ const hit=SPELLS.star.damage*1.5;
+ m.enemies[0].hp=m.enemies[0].maxHp=2*hit+2;
  m.gems.push({x:p.x-170,y:p.y,id:200,value:5});
  m.step(.025,idle);
  assert.equal(p.hp,88);
- assert.equal(m.enemies[0].hp,35);
+ assert.equal(m.enemies[0].hp,hit+2);
  assert.ok(m.gems[0].x>p.x-170);
  for(let i=0;i<21;i++)m.step(.025,idle);
  assert.equal(m.enemies[0].hp,2);
@@ -209,7 +213,7 @@ test('each attack and awakening queues its own cue, including contact with the o
    assert.ok(m.fx.some(f=>f.spell===id),id+' impact');
  }
  const m=new GameModel();
- m.level=8;m.awaken();
+ m.learned.push(m.ultimateId);m.awaken();
  assert.ok(m.sounds.includes('awaken'));
  assert.ok(m.fx.some(f=>f.spell==='awaken'));
 });

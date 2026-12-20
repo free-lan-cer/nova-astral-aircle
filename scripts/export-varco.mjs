@@ -33,6 +33,12 @@ try {
    await writeFile('public/assets/'+name+'.webp',Buffer.from(results[i],'base64'));
   }
  }
+ // The black background of the VARCO spell art disappears in additive blending.
+ const ultimates=['void','meteor','sun','storm','ice','blade','seal','shatter','slash'];
+ await split('ultimates',ultimates.map((id,i)=>[
+   'effects/ult-'+id, [48,368,687][i%3], [48,368,687][Math.floor(i/3)],288,288,256,256
+ ]));
+ if(!process.argv.includes('--ultimates')){
  // Generated sheets have uneven gutters and slightly off-centre seams.
  const ids=['star','frost','orbit','flare','gravity','prism','sunwheel','awaken','impact'];
  await split('spells',ids.map((key,i)=>[
@@ -41,6 +47,7 @@ try {
  await split(1,[['maps/lagoon',0,0,864,608],['maps/clock',0,617,864,567]]);
  await split(2,[['maps/roses',0,0,864,588],['maps/storm',0,599,864,585]]);
  await split(3,[['maps/observatory',0,0,1184,864]]);
+ }
 } finally {
  await browser.close();
 }

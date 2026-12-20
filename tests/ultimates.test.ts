@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GameModel } from '../src/sim.ts';
+import { ULTIMATES, ultimateIds, type UltimateId } from '../src/ultimates.ts';
+
+const idle={x:0,y:0};
+function game(id:UltimateId){
+  const m=new GameModel();
+  m.learned.push(id);
+  m.ultimateId=id;m.spells={};m.spawnTimer=100;
+  return m;
+}
+for(const id of ultimateIds)test(id+' runs on combat time, respects cooldown and can be reused',()=>{
+  const m=game(id),u=ULTIMATES[id];
+  assert.ok(m.awaken());
+  assert.ok(u.cooldown>=30&&u.cooldown<=60);
+  m.togglePause();m.step(.05,idle);
+  assert.equal(m.activeUltimate?.age,0);
+  assert.equal(m.awakenCooldown,u.cooldown);
+  m.togglePause();
+  for(let i=0;i<u.duration*20;i++)m.step(.05,idle);
+  assert.equal(m.activeUltimate,undefined);
+  assert.equal(m.awaken(),false);
+  for(let i=0;i<(u.cooldown-u.duration)*20+1;i++)m.step(.05,idle);
+  assert.ok(m.awaken());
+});
+test('black hole pulls regular enemies, respects boss position and expires on stage change',()=>{
+  const m=game('void'),{x,y}=m.player;
+  m.spawn('eclipse',{x:x+70,y});
+  m.spawn('construct',{x:x+230,y});
+  const [boss,mob]=m.enemies;
+  m.awaken();m.step(.05,idle);
+  assert.ok(mob.x<x+210);
+  assert.ok(boss.hp<boss.maxHp&&boss.stun===0&&boss.x>x+65);
+  boss.hp=0;m.step(.01,idle);
+  assert.equal(m.stageIndex,1);assert.equal(m.activeUltimate,undefined);
+  assert.ok(m.awakenCooldown>0);
+});
+test('meteor prioritizes boss over closest enemy and deals splash damage',()=>{
+  const m=game('meteor'),{x,y}=m.player;
+  for(const d of [15,340])m.spawn('construct',{x:x+d,y});
+  m.spawn('eclipse',{x:x+400,y});
+  const [near,splash,boss]=m.enemies;
+  m.awaken();
+  assert.equal(near.hp,near.maxHp);assert.ok(splash.hp<=0&&boss.hp<boss.maxHp);
+});
+test('prominence follows the player and reduces contact damage',()=>{
+  const m=game('sun'),{x,y}=m.player;
+  m.spawn('construct',{x:x+5,y});m.awaken();m.step(.05,{x:1,y:0});
+  assert.equal(m.player.hp,95);
+  assert.equal(m.activeUltimate?.center.x,m.player.x);
+});
+test('lightning stuns eight separate targets',()=>{
+  const m=game('storm'),{x,y}=m.player;
+  for(let i=0;i<10;i++)m.spawn('construct',{x:x+25+i*12,y});
+  m.awaken();assert.equal(m.enemies.filter(e=>e.stun>0).length,8);
+  assert.equal(m.activeUltimate?.strikes.length,8);
+});
+test('ice stops contact, slows boss, shatters at timeout',()=>{
+  const m=game('ice'),{x,y}=m.player;
+  m.spawn('construct',{x:x+4,y});m.spawn('eclipse',{x:x+280,y});
+  const [mob,boss]=m.enemies;
+  mob.hp=500;
+  m.awaken();m.step(.05,idle);
+  assert.ok(boss.slow>0&&boss.stun===0);
+  assert.equal(m.player.hp,100);
+  for(let i=1;i<119;i++)m.step(.05,idle);
+  assert.equal(mob.x,x+4);assert.equal(mob.hp,280);
+  m.step(.05,idle);assert.ok(mob.hp<=0);
+});
+
+test('celestial swords pierce a row once per volley and follow new movement on the next volley',()=>{
+  const m=game('blade'),p=m.player;
+  m.step(.01,{x:1,y:0});
+  for(const dx of [-80,45,270,720]){
+    m.spawn('construct',{x:p.x+dx,y:p.y});
+    m.enemies.at(-1)!.hp=300;
+  }
+  assert.ok(m.awaken());
+  assert.equal(m.bullets.length,3);
+  assert.equal(m.bullets[1].vy,0);
+  for(let i=0;i<10;i++)m.step(.025,{x:0,y:-1});
+  assert.deepEqual(m.enemies.map(e=>e.hp),[300,215,215,300]);
+  for(let i=0;i<10;i++)m.step(.025,{x:0,y:-1});
+  assert.equal(m.bullets.length,3);
+  assert.ok(m.bullets.every(b=>b.spell==='blade'&&b.vy<0));
+});
+test('idle celestial swords aim at the boss and emit ten volleys in five seconds',()=>{
+  const m=game('blade'),{x,y}=m.player;
+  m.spawn('construct',{x:x-160,y});
+  m.spawn('eclipse',{x:x+400,y});
+  m.awaken();
+  assert.ok(m.bullets.every(b=>b.vx>0));
+  for(let i=0;i<200;i++)m.step(.025,idle);
+  assert.equal(m.sounds.filter(s=>s==='ult-slice').length,9);
+  assert.equal(m.activeUltimate,undefined);
+  assert.equal(m.bullets.length,0);
+  assert.ok(m.boss!.hp<m.boss!.maxHp);
+});

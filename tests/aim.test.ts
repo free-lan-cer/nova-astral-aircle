@@ -85,7 +85,7 @@ test('changing direction leaves a launched arrow on course and turns the next sh
 
 test('evolved volleys and rifts stay centered on a diagonal and deal damage along it',()=>{
   const input={x:-1,y:-1};
-  for(const id of ['star','frost','sunwheel','gravity','prism'] as const){
+  for(const id of ['frost','sunwheel','gravity','prism'] as const){
     const m=new GameModel();
     m.spells={[id]:SPELLS[id].max};m.evolved.add(id);
     const p=m.player;
@@ -102,17 +102,31 @@ test('evolved volleys and rifts stay centered on a diagonal and deal damage alon
   }
 });
 
-test('releasing movement retains the last facing until an automatic cast can aim',()=>{
+test('idle aim remains west and ignores nearer enemies behind the player',()=>{
   const m=new GameModel();
   m.spawnTimer=10;
-  m.step(.01,{x:-1,y:0});
-  m.step(.01,idle);
-  assert.equal(m.player.facing,4);
+  m.player.facing=4;
   const p=m.player;
-  m.spawn('wisp',{x:p.x+200,y:p.y+200});
-  for(let i=0;i<27;i++)m.step(.025,idle);
-  assert.equal(p.facing,1);
-  const arrow=m.bullets.at(-1)!;
-  assert.equal(arrow.target,m.enemies[0].id);
-  checkDirection(arrow.vx,arrow.vy,{x:1,y:1});
+  m.spawn('construct',{x:p.x+50,y:p.y});
+  m.spawn('construct',{x:p.x-210,y:p.y+12});
+  m.step(.025,idle);
+  assert.equal(p.facing,4);
+  assert.equal(m.bullets[0].target,m.enemies[1].id);
+  assert.ok(m.bullets[0].vx<0);
+  const cooldown=m.attackClock('star');
+  assert.ok(cooldown.remaining>0&&cooldown.remaining<=cooldown.duration);
+});
+test('repeat evolution unlocks across stages with a five-level gap',()=>{
+  const m=new GameModel();
+  m.spells.frost=5;
+  const evolve=()=>{
+    m.options=['evolve:frost'];m.phase='upgrade';m.xp=m.xpNeed;
+    assert.ok(m.choose('evolve:frost'));
+  };
+  evolve();assert.equal(m.evolutionRank('frost'),1);
+  assert.equal(m.eligible('evolve:frost'),false);
+  m.stageIndex=2;assert.equal(m.eligible('evolve:frost'),false);
+  m.level+=4;evolve();
+  assert.equal(m.evolutionRank('frost'),2);
+  assert.equal(m.spells.frost,5);
 });

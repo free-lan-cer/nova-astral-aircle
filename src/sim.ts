@@ -1,15 +1,18 @@
+import { Field, ITEMS, bombRadius } from './field.ts';
+import { Ultimate, ultimateIds, ULTIMATES, type UltimateId } from './ultimates.ts';
 import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,ENEMIES,SPELLS,W,H,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
 export interface Vec {x:number;y:number}
-export interface Enemy extends Vec {id:number;kind:EnemyKind;hp:number;maxHp:number;slow:number;bladeDelay:number}
-type Shot='star'|'frost'|'flare'|'sunwheel';
+export interface Enemy extends Vec {id:number;kind:EnemyKind;hp:number;maxHp:number;slow:number;stun:number;bladeDelay:number;stride:number;moving:boolean;left:boolean}
+export interface Garden extends Vec {age:number;nextHit:number;radius:number;evolved:boolean;level:number}
+type Shot='butterfly'|'blade'|'star'|'frost'|'flare'|'sunwheel';
 export interface Projectile extends Vec {
   spell:Shot;vx:number;vy:number;remaining:number;damage:number;target:number|null;
   returning:boolean;hit:Set<number>;
 }
 export interface Gem extends Vec {id:number;value:number}
-export type Cue=SpellId|'awaken'|'hit'|'collect'|'level'|'boss';
+export type Cue=SpellId|'pickup'|'ult-slice'|'awaken'|'hit'|'collect'|'level'|'boss';
 export interface FX extends Vec {
-  spell?:SpellId|'awaken';
+  spell?:SpellId|'awaken'|'blade';
   r:number;color:number;life:number;maxLife:number;
   kind:'ring'|'burst'|'warn'|'beam'|'rift'|'spark';angle:number;width:number;
 }
@@ -34,10 +37,20 @@ export class GameModel {
   time=0; level=1; xp=0; kills=0; phase:Phase='playing';
   spells:Partial<Record<SpellId,number>>={star:1};
   evolved=new Set<SpellId>();
+  evolutionRanks:Partial<Record<SpellId,number>>={};
+  evolutionLevel:Partial<Record<SpellId,number>>={};
+  evolutionRank(id:SpellId){return this.evolutionRanks[id]??(this.evolved.has(id)?1:0)}
+  evolutionLimit(){return Math.min(10,1+Math.floor(this.stageIndex/2))}
+  attackClock(id:SpellId){
+    const duration=this.cooldown(id);
+    return {remaining:Math.max(0,this.spellTimers[id]??0),duration};
+  }
   passives:Partial<Record<PassiveId,number>>={};
   private xpFraction=0;
   private regenTimer=0;
   enemies:Enemy[]=[]; bullets:Projectile[]=[]; gems:Gem[]=[]; fx:FX[]=[];
+  field:Field;
+  gardens:Garden[]=[];
   options:UpgradeId[]=[]; notices:string[]=[]; sounds:Cue[]=[];
   bossSpawned=false; bossDefeated=false; awakenCooldown=0; bossPulse=4;
   spawnTimer=.2; private nextId=1; private rngState:number;
@@ -46,6 +59,7 @@ export class GameModel {
   constructor(seed=73189,stages:readonly [Stage,...Stage[]]=STAGES){
     this.rngState=seed>>>0;
     this.stages=stages;
+    this.field=new Field();
     this.centerPlayer();
   }
   get stage(){return this.stages[this.stageIndex]}
@@ -55,22 +69,39 @@ export class GameModel {
     this.player.y=this.stage.height/2;
     this.player.runDistance=0;
   }
+  viewWidth=W;viewHeight=H;
+  ultimateId:UltimateId='void';
+  learned:UltimateId[]=[];
+  activeUltimate?:Ultimate;
+  get equipped(){return (Object.keys(this.spells) as SpellId[]).filter(id=>id!=='star')}
   get camera(){
+    const {viewWidth:W,viewHeight:H}=this;
     return {x:clamp(this.player.x-W/2,0,this.stage.width-W),y:clamp(this.player.y-H/2,0,this.stage.height-H)};
   }
   private finishStage(){
     if(!this.bossDefeated){this.phase='lost';return}
+    let reward='';
+    if((this.stageIndex+1)%2===0){
+      const next=this.learned.length?ultimateIds.find(id=>!this.learned.includes(id)):this.ultimateId;
+      if(next){
+        this.learned.push(next);
+        this.ultimateId=next;
+        reward=' · '+ULTIMATES[next].name+' 습득';
+      }
+    }
     if(this.stageIndex+1===this.stages.length){this.phase='won';return}
     this.stageIndex++;
     this.stageTime=0;
+    this.field=new Field();
+    this.gardens=[];
     this.centerPlayer();
     this.player.hitCooldown=0;
-    this.warningZones=[];
+    this.warningZones=[];this.activeUltimate=undefined;
     this.heal(this.player.maxHp);
     this.enemies=[];this.bullets=[];this.gems=[];this.fx=[];
     this.bossSpawned=this.bossDefeated=false;
     this.bossPulse=4;this.spawnTimer=.2;
-    this.notice(this.stages[this.stageIndex-1].bossName+' 격파!  ·  '+this.stage.name);
+    this.notice(this.stages[this.stageIndex-1].bossName+' 격파!  ·  '+this.stage.name+reward);
   }
   random(){this.rngState=(Math.imul(this.rngState,1664525)+1013904223)>>>0;return this.rngState/4294967296}
   get xpNeed(){
@@ -78,7 +109,6 @@ export class GameModel {
     return Math.round(GROWTH.first+n*GROWTH.increment+n*n*GROWTH.curve);
   }
   get boss(){return this.enemies.find(e=>e.kind==='eclipse')}
-  get awakened(){return this.level>=GROWTH.awakenLevel}
   notice(s:string){this.notices.push(s);if(this.notices.length>5)this.notices.shift()}
   pushFX(x:number,y:number,r:number,color:number,life=.34,kind:FX['kind']='ring',angle=0,width=0,spell?:FX['spell']){
     if(this.fx.length<90)this.fx.push({x,y,r,color,life,maxLife:life,kind,angle,width,spell});
@@ -94,9 +124,10 @@ export class GameModel {
     }
     const p=pos??this.spawnPoint(),base=ENEMIES[kind];
     const hp=kind==='eclipse'?this.stage.bossHp:Math.round(base.hp*this.stage.health*(1+this.stageTime/380));
-    this.enemies.push({id:this.nextId++,kind,x:p.x,y:p.y,hp,maxHp:hp,slow:0,bladeDelay:0});
+    this.enemies.push({id:this.nextId++,kind,x:p.x,y:p.y,hp,maxHp:hp,slow:0,stun:0,bladeDelay:0,stride:0,moving:false,left:p.x>this.player.x});
   }
   private spawnPoint():Vec{
+    const {viewWidth:W,viewHeight:H}=this;
     const {x,y}=this.camera;
     const {width,height}=this.stage;
     // Choose an available side beyond the visible play area, including at a map corner.
@@ -120,7 +151,7 @@ export class GameModel {
     let wave=stage.waves[0];
     for(const w of stage.waves)if(w.at<=this.stageTime)wave=w;
     this.spawnTimer+=wave.interval;
-    for(let i=0;i<wave.count;i++)this.spawn(this.random()<wave.constructChance?'construct':'wisp');
+    for(let i=0;i<wave.count;i++)this.spawn(this.stageIndex>=10&&i%4===0?'runner':this.random()<wave.constructChance?'construct':'wisp');
   }
   nearest(x:number,y:number,exclusions:number[]=[]){
     let best:Enemy|undefined,d=Infinity;
@@ -128,10 +159,12 @@ export class GameModel {
     return best;
   }
   eligible(id:UpgradeId){
+    if(id==='star'||id==='evolve:star')return false;
     if(id==='heal')return this.player.hp<this.player.maxHp;
     if(id.startsWith('evolve:')){
       const key=id.slice(7) as SpellId;
-      return this.spells[key]===SPELLS[key].max&&!this.evolved.has(key);
+      return this.spells[key]===SPELLS[key].max&&this.evolutionRank(key)<this.evolutionLimit()&&
+        this.level+1>=(this.evolutionLevel[key]??-5)+5;
     }
     if(id in PASSIVES){
       const key=id as PassiveId;
@@ -139,7 +172,7 @@ export class GameModel {
     }
     const key=id as SpellId,level=this.spells[key]??0;
     if(level>0)return level<SPELLS[key].max;
-    return this.level+1>=SPELLS[key].unlockedAt&&Object.keys(this.spells).length<MAX_SPELLS;
+    return this.level+1>=SPELLS[key].unlockedAt&&this.equipped.length<MAX_SPELLS;
   }
   private offer(){
     const ids=Object.keys(SPELLS) as SpellId[];
@@ -150,7 +183,7 @@ export class GameModel {
       if(from.length&&result.length<3)result.push(from.splice(Math.floor(this.random()*from.length),1)[0]);
     };
     // Offer an evolution at the next level without displacing the passive choice.
-    const ready=ids.find(id=>this.eligible(`evolve:${id}`));
+    const ready=ids.filter(id=>this.eligible(`evolve:${id}`)).sort((a,b)=>this.evolutionRank(a)-this.evolutionRank(b))[0];
     if(ready)result.push(`evolve:${ready}`);
     while(result.length<2&&spells.length)draw(spells);
     if(this.player.hp<this.player.maxHp*.5&&this.random()<.55)result.push('heal');
@@ -167,12 +200,13 @@ export class GameModel {
   choose(id:UpgradeId){
     if(this.phase!=='upgrade'||!this.options.includes(id)||!this.eligible(id))return false;
     this.xp-=this.xpNeed;this.level++;
-    if(this.level===GROWTH.awakenLevel)this.notice('별의 축복을 사용할 수 있습니다 · Q');
     if(id==='heal')this.heal(40);
     else if(id.startsWith('evolve:')){
       const spell=id.slice(7) as SpellId;
+      this.evolutionRanks[spell]=this.evolutionRank(spell)+1;
+      this.evolutionLevel[spell]=this.level;
       this.evolved.add(spell);
-      this.notice(SPELLS[spell].evolution.name+' 진화!');
+      this.notice(SPELLS[spell as Exclude<SpellId,'star'>].evolution.name+' 진화!');
       this.pushFX(this.player.x,this.player.y,155,0xffdfa0,.75,'burst');
     }else if(id in PASSIVES){
       const key=id as PassiveId;
@@ -187,30 +221,81 @@ export class GameModel {
     this.nextChoiceAt=this.time+GROWTH.minGap;
     return true;
   }
+  private collectItems(){
+    const p=this.player,{items,buffs}=this.field;
+    for(let i=items.length-1;i>=0;i--){
+      const {x,y,kind}=items[i],info=ITEMS[kind];
+      if(sq(x-p.x,y-p.y)>37**2)continue;
+
+      items.splice(i,1);
+      let detail=info.effect as string;
+      if(kind==='potion'){
+        const before=p.hp;
+        this.heal(Math.ceil(p.maxHp*.3));
+        detail='HP +'+(p.hp-before);
+      }else if(kind==='nova'){
+        const bonus=8;
+        this.xp+=bonus;detail='XP +'+bonus;
+      }else if(kind==='bomb'){
+        for(const e of this.enemies){
+          if(sq(e.x-x,e.y-y)<=bombRadius**2)e.hp-=180*this.stage.health;
+        }
+        this.pushFX(x,y,bombRadius,SPELLS.flare.color,.5,'burst');
+      }else{
+        buffs[kind]=info.seconds;
+        detail+=' · '+info.seconds+'초';
+      }
+      this.notice(info.name+' · '+detail);
+      this.sounds.push('pickup');
+      this.pushFX(x,y,58,info.color,.32,'burst');
+    }
+  }
   private heal(amount:number){
     this.player.hp=Math.min(this.player.maxHp,this.player.hp+amount);
   }
   private hurt(amount:number){
-    if(this.player.hitCooldown>0)return;
+    if(this.player.hitCooldown>0||this.field.buffs.ward>0)return;
+    if(this.activeUltimate?.id==='bastion')amount=Math.ceil(amount*.18);
+    if(this.activeUltimate?.id==='sun')amount=Math.ceil(amount*.3);
     this.player.hp-=Math.max(1,amount-(this.passives.armor??0));
     this.player.hitCooldown=.78;
     this.sounds.push('hit');
   }
   private damage(id:SpellId,level:number){
-    return SPELLS[id].damage*(1+(level-1)*.52)*(1+(this.passives.power??0)*.1)*(this.evolved.has(id)?1.25:1);
+    return SPELLS[id].damage*(this.field.buffs.fury>0?1.5:1)*(1+(level-1)*.52)*(1+(this.passives.power??0)*.1)*(this.evolutionRank(id)>0?1.25+.14*(this.evolutionRank(id)-1):1);
   }
   private cooldown(id:SpellId){
     return SPELLS[id].cooldown*(1-(this.passives.focus??0)*.06);
   }
   togglePause(){if(this.phase==='playing')this.phase='paused';else if(this.phase==='paused')this.phase='playing'}
+  get ultimateUnlocked(){return this.learned.includes(this.ultimateId)}
+  get ultimateReady(){return this.ultimateUnlocked&&this.awakenCooldown<=0}
   awaken(){
-    if(this.phase!=='playing'||!this.awakened||this.awakenCooldown>0)return false;
-    this.awakenCooldown=32;
-    this.player.hp=Math.min(this.player.maxHp,this.player.hp+15);
-    this.pushFX(this.player.x,this.player.y,315,0xfbe8aa,.8,'burst',0,0,'awaken');
-    this.pushFX(this.player.x,this.player.y,240,0x79e8ef,.65,'ring');
-    for(const e of this.enemies)if(sq(e.x-this.player.x,e.y-this.player.y)<315**2)e.hp-=110;
+    if(this.phase!=='playing'||!this.ultimateReady)return false;
+    const p=this.player;
+    const u=new Ultimate(this.ultimateId,p,this.nearest(p.x,p.y));
+    this.activeUltimate=u;
+    this.awakenCooldown=u.spec.cooldown;
+    this.pushFX(p.x,p.y,108,parseInt(u.spec.color.slice(1),16),.48,'burst',0,0,'awaken');
+    this.advanceUltimate(u,0);
     this.sounds.push('awaken');return true;
+  }
+  private advanceUltimate(u:Ultimate,dt:number){
+    const p=this.player;
+    const done=u.advance(dt,p,this.enemies,this.stageIndex);
+    if(u.volleyAngle!==undefined){
+      const spec=ULTIMATES.blade;
+      // Overlapping blades can only hit the same enemy once per volley.
+      const hit=new Set<number>();
+      for(const offset of [-.32,0,.32]){
+        if(this.bullets.length>=150)break;
+        const a=u.volleyAngle+offset;
+        this.bullets.push({spell:'blade',x:p.x,y:p.y,vx:Math.cos(a)*spec.speed,vy:Math.sin(a)*spec.speed,
+          damage:u.power(this.stageIndex),remaining:spec.radius,hit,target:null,returning:false});
+      }
+      if(dt>0)this.sounds.push('ult-slice');
+    }
+    return done;
   }
   get blades(){
     if(!this.spells.orbit)return [];
@@ -237,10 +322,16 @@ export class GameModel {
   }
   private autoTarget(id:Exclude<SpellId,'orbit'>){
     const p=this.player,spell=SPELLS[id];
-    const boss=(id==='star'||id==='prism'||id==='gravity')&&this.bossSpawned?this.boss:null;
-    const target=boss&&boss.hp>0&&sq(boss.x-p.x,boss.y-p.y)<=spell.range**2
-      ?boss:this.nearest(p.x,p.y);
-    if(target&&sq(target.x-p.x,target.y-p.y)<=(spell.range+ENEMIES[target.kind].radius)**2)return target;
+    let target:Enemy|undefined;
+    let best=Infinity;
+    for(const enemy of this.enemies){
+      const dx=enemy.x-p.x,dy=enemy.y-p.y,d=Math.hypot(dx,dy);
+      if(enemy.hp<=0||d>spell.range+ENEMIES[enemy.kind].radius)continue;
+      const alignment=d?(dx*Math.cos(this.facingAngle)+dy*Math.sin(this.facingAngle))/d:1;
+      if(alignment<Math.cos(Math.PI/8))continue;
+      if(d<best){best=d;target=enemy}
+    }
+    return target;
   }
   private fire(id:Exclude<SpellId,'orbit'>,level:number){
     const spell=SPELLS[id],p=this.player,damage=this.damage(id,level);
@@ -248,16 +339,24 @@ export class GameModel {
     const target=p.steering?undefined:this.autoTarget(id);
     if(!p.steering&&!target)return false;
     const aim=target?Math.atan2(target.y-p.y,target.x-p.x):this.facingAngle;
-    if(target)p.facing=facingIndex(aim);
-    if(id==='prism'||id==='gravity'){
+
+    if(id==='garden'){
+      const radius=evolved?SPELLS.garden.evolvedRadius:SPELLS.garden.radius;
+      const ahead=target?length(target.x-p.x,target.y-p.y):radius*.85;
+      this.gardens.push({
+        x:clamp(p.x+Math.cos(aim)*ahead,0,this.stage.width),
+        y:clamp(p.y+Math.sin(aim)*ahead,0,this.stage.height),
+        radius,age:0,nextHit:0,level,evolved
+      });
+    }else if(id==='prism'||id==='gravity'){
       const hit=new Set<number>();
       const angles=id==='prism'?(evolved?[-.62,-.31,0,.31,.62]:[-.31,0,.31]):(evolved?[-.7,0,.7]:[0]);
       for(const offset of angles){
         const angle=aim+offset,dx=Math.cos(angle),dy=Math.sin(angle);
         const end={x:p.x+dx*spell.range,y:p.y+dy*spell.range};
-        this.pushFX(p.x,p.y,spell.range,spell.color,id==='prism'?.24:.46,id==='prism'?'beam':'rift',angle,spell.width);
+        this.pushFX(p.x,p.y,spell.range,spell.color,id==='prism'?.24:.46,id==='prism'?'beam':'rift',angle,SPELLS[id].width);
         for(const e of this.enemies){
-          if(e.hp<=0||hit.has(e.id)||!sweep(p,end,e,spell.width))continue;
+          if(e.hp<=0||hit.has(e.id)||!sweep(p,end,e,SPELLS[id].width))continue;
           hit.add(e.id);
           // A boss resists displacement. Convert the pull into a crushing hit.
           e.hp-=id==='gravity'&&e.kind==='eclipse'?damage*SPELLS.gravity.bossMultiplier:damage;
@@ -271,42 +370,66 @@ export class GameModel {
       }
     }else{
       let count=1;
+      const locked:number[]=[];
+      if(id==='butterfly')count=evolved?4:2;
       if(id==='frost')count=evolved?9:5;
-      if(id==='star')count=evolved?4:level>=4?2:1;
       if(id==='sunwheel'&&evolved)count=2;
       const volleyHits=new Set<number>();
-      const targets:number[]=[];
       for(let i=0;i<count&&this.bullets.length<150;i++){
-        let angle=aim,lock:number|null=null,lateral=0;
-        if(id==='star'&&target){
-          const next=i>0?this.nearest(p.x,p.y,targets):target;
-          const e=next&&sq(next.x-p.x,next.y-p.y)<=spell.range**2?next:target;
-          targets.push(e.id);
-          lock=e.id;
-          angle=Math.atan2(e.y-p.y,e.x-p.x);
-        }else if(id==='star'){
-          // Parallel lanes keep the full volley on the chosen heading.
-          lateral=(i-(count-1)/2)*16;
+        let angle=aim;
+        let lock=id==='star'&&target?target.id:null;
+        if(id==='butterfly'){
+          angle+=(i-(count-1)/2)*.72;
+          const next=this.nearest(p.x,p.y,locked)??this.nearest(p.x,p.y);
+          if(next&&sq(next.x-p.x,next.y-p.y)<=spell.range**2){
+            lock=next.id;locked.push(next.id);
+          }
         }
         if(id==='frost')angle+=(i-(count-1)/2)*.28;
         if(id==='sunwheel'&&evolved)angle+=(i-(p.steering?.5:0))*.45;
         const speed=SPELLS[id].speed;
         const dx=Math.cos(angle),dy=Math.sin(angle);
-        this.bullets.push({spell:id,x:p.x-dy*lateral,y:p.y+dx*lateral,vx:dx*speed,vy:dy*speed,
+        this.bullets.push({spell:id,x:p.x,y:p.y,vx:dx*speed,vy:dy*speed,
           remaining:spell.range,damage,target:lock,returning:false,hit:id==='frost'?volleyHits:new Set()});
       }
     }
     if(!this.sounds.includes(id))this.sounds.push(id);
     return true;
   }
+  private growGardens(dt:number){
+    const spec=SPELLS.garden;
+    this.gardens=this.gardens.filter(g=>{
+      if(g.age>=g.nextHit-1e-8&&g.nextHit<spec.duration){
+        g.nextHit+=spec.interval;
+        let flashes=0;
+        for(const e of this.enemies){
+          if(e.hp<=0||sq(e.x-g.x,e.y-g.y)>g.radius**2)continue;
+          e.hp-=this.damage('garden',g.level);
+          e.slow=Math.max(e.slow,.65);
+          if(g.evolved&&e.kind!=='eclipse')e.stun=Math.max(e.stun,.28);
+          if(flashes++<5)this.impact(e,'garden',-Math.PI/2);
+        }
+      }
+      g.age+=dt;
+      return g.age<spec.duration-1e-8;
+    });
+  }
   private travel(b:Projectile,dt:number){
-    const spec=SPELLS[b.spell];
-    const target=b.returning?this.player:b.spell==='star'&&b.target!==null?
-      this.enemies.find(e=>e.id===b.target&&e.hp>0)??this.nearest(b.x,b.y):null;
+    const spec=b.spell==='blade'?ULTIMATES.blade:SPELLS[b.spell];
+    const target=b.returning?this.player:b.spell==='butterfly'||(b.spell==='star'&&b.target!==null)?
+      this.enemies.find(e=>e.id===b.target&&e.hp>0)??(b.spell==='star'?this.autoTarget('star'):this.nearest(b.x,b.y)):null;
     if(target){
       const d=length(target.x-b.x,target.y-b.y);
       if(b.returning)b.remaining=d;
-      if(d>0){b.vx=(target.x-b.x)/d*spec.speed;b.vy=(target.y-b.y)/d*spec.speed}
+      if(b.spell==='butterfly'){
+        if('id' in target)b.target=target.id;
+        // Turn gradually, letting the two wings separate just after launch.
+        const heading=Math.atan2(b.vy,b.vx);
+        const diff=Math.atan2(target.y-b.y,target.x-b.x)-heading;
+        const turn=dt*(d<68?35:SPELLS.butterfly.range-b.remaining<34?2:14);
+        const angle=heading+clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-turn,turn);
+        b.vx=Math.cos(angle)*spec.speed;b.vy=Math.sin(angle)*spec.speed;
+      }else if(d>0){b.vx=(target.x-b.x)/d*spec.speed;b.vy=(target.y-b.y)/d*spec.speed}
     }
     const distance=Math.min(b.remaining,spec.speed*dt);
     const from={x:b.x,y:b.y};
@@ -315,21 +438,22 @@ export class GameModel {
     let first:Enemy|undefined;
     for(const e of this.enemies){
       if(e.hp<=0||b.hit.has(e.id)||!sweep(from,b,e,spec.width))continue;
-      if(b.spell==='star'||b.spell==='flare'){
+      if(b.spell==='star'||b.spell==='flare'||b.spell==='butterfly'){
         if(!first||sq(from.x-e.x,from.y-e.y)<sq(from.x-first.x,from.y-first.y))first=e;
         continue;
       }
       b.hit.add(e.id);
       e.hp-=b.damage;
       if(b.spell==='frost')e.slow=Math.max(e.slow,this.evolved.has('frost')?3:1.8);
-      this.impact(e,b.spell,Math.atan2(b.vy,b.vx));
+      if(b.spell==='blade')this.pushFX(e.x,e.y,51,0xffe4a8,.27,'spark',Math.atan2(b.vy,b.vx),0,'blade');
+      else this.impact(e,b.spell,Math.atan2(b.vy,b.vx));
     }
-    if(first){
+    if(first&&(b.spell==='flare'||b.spell==='star'||b.spell==='butterfly')){
       first.hp-=b.damage;
       this.impact(first,b.spell,Math.atan2(b.vy,b.vx));
       if(b.spell==='flare'){
         const evolved=this.evolved.has('flare'),r=evolved?160:SPELLS.flare.blast;
-        this.pushFX(first.x,first.y,r,spec.color,.32,'burst');
+        this.pushFX(first.x,first.y,r,SPELLS.flare.color,.32,'burst');
         for(const e of this.enemies)if(e!==first&&sq(e.x-first.x,e.y-first.y)<=r*r)e.hp-=b.damage*(evolved?1:.7);
       }
       return false;
@@ -385,6 +509,25 @@ export class GameModel {
           for(let i=-2;i<=2;i++)zones.push({x:x+i*136,y:y+i*45,r:78},{x:x+i*136+62,y:y+i*45-180,r:78});
           zones.push({x:boss.x,y:boss.y,r:130});
           break;
+        case 'fault':{
+          const angle=this.stageTime*.23;
+          const arms=this.stageIndex-12;
+          zones.push({x,y,r:76});
+          for(let j=0;j<arms;j++){
+            const a=angle+j*2*Math.PI/arms;
+            for(const d of [115,225])zones.push({x:x+d*Math.cos(a),y:y+d*Math.sin(a),r:59});
+          }
+          break;
+        }
+        case 'spiral':{
+          const arms=2+(this.stageIndex-10)%3;
+          zones.push({x,y,r:74});
+          for(let j=0;j<arms;j++)for(let i=1;i<=4;i++){
+            const angle=this.stageTime*.46+j*Math.PI*2/arms+i*(this.stageIndex%2?.32:-.45);
+            zones.push({x:x+i*80*Math.cos(angle),y:y+i*80*Math.sin(angle),r:54+i*3});
+          }
+          break;
+        }
         case 'nova':
           zones.push({x,y,r:100});
           for(let i=0;i<12;i++){
@@ -410,9 +553,11 @@ export class GameModel {
     if(this.phase!=='playing')return;
     dt=clamp(dt,0,.06);this.time+=dt;this.stageTime+=dt;
     const p=this.player;
+    this.field.tick(dt);
+    const speed=p.speed*(this.field.buffs.boots>0?1.35:1);
     const prevX=p.x,prevY=p.y;
     const norm=Math.max(1,length(input.x,input.y));
-    p.x=clamp(p.x+input.x/norm*p.speed*dt,35,this.stage.width-35);p.y=clamp(p.y+input.y/norm*p.speed*dt,35,this.stage.height-35);
+    p.x=clamp(p.x+input.x/norm*speed*dt,35,this.stage.width-35);p.y=clamp(p.y+input.y/norm*speed*dt,35,this.stage.height-35);
     // Measure actual travel after clamping. A wall can stop movement without stopping aim.
     const distance=length(p.x-prevX,p.y-prevY);
     if(dt>0)p.runDistance=distance>0?p.runDistance+distance:0;
@@ -423,28 +568,43 @@ export class GameModel {
       this.regenTimer+=dt;
       if(this.regenTimer>=5){this.regenTimer-=5;this.heal(this.passives.regen)}
     }
+    this.collectItems();
     this.reinforce(dt);
+    const u=this.activeUltimate;
+    if(u&&this.advanceUltimate(u,dt)){
+      if(u.id==='ice')this.pushFX(p.x,p.y,u.spec.radius,0x94faff,.52,'burst',0,0,'frost');
+      this.activeUltimate=undefined;
+    }
     this.spin(dt);
     for(const id of Object.keys(this.spells) as SpellId[]){
       if(id==='orbit')continue;
       const timer=(this.spellTimers[id]??0)-dt;
       this.spellTimers[id]=timer<=0&&this.fire(id,this.spells[id]!)?this.cooldown(id):timer;
     }
+    if(this.gardens.length)this.growGardens(dt);
     this.bullets=this.bullets.filter(b=>this.travel(b,dt));
     for(const e of this.enemies){
       if(e.hp<=0)continue;
+      e.moving=false;
+      if(e.stun>0){e.stun=Math.max(0,e.stun-dt);continue}
       const dx=p.x-e.x,dy=p.y-e.y,d=Math.max(1,length(dx,dy));e.slow=Math.max(0,e.slow-dt);
       const isBoss=e.kind==='eclipse';
       const pursuit=isBoss?clamp((d-180)/320,0,1)*112:0;
       const slow=e.slow>0?(isBoss?.8:.52):1;
       const speed=(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*slow*(1+this.stageTime/1200);
-      if((e.kind!=='eclipse'||this.bossPulse>1)&&d>ENEMIES[e.kind].radius*.7){e.x+=dx/d*speed*dt;e.y+=dy/d*speed*dt}
+      if((e.kind!=='eclipse'||this.bossPulse>1)&&d>ENEMIES[e.kind].radius*.7){
+        const advance=speed*dt;
+        e.x+=dx/d*advance;e.y+=dy/d*advance;
+        e.stride+=advance;e.moving=advance>0;
+        if(Math.abs(dx)>4)e.left=dx<0;
+      }
       if(d<ENEMIES[e.kind].radius+16)this.hurt(ENEMIES[e.kind].damage);
     }
     const boss=this.boss;
     if(boss&&boss.hp>0)this.bossAttack(boss,dt);
     let obtained=0;
     for(const e of this.enemies)if(e.hp<=0){
+      if(e.kind!=='eclipse')this.field.drop(e,()=>this.random(),this.stageIndex);
       this.kills++;if(e.kind==='eclipse'){this.bossDefeated=true;this.fx=this.fx.filter(f=>f.kind!=='warn');this.notice(this.stage.bossName+' 격파!')}
       if(e.kind!=='eclipse'&&this.gems.length<250)this.gems.push({id:this.nextId++,x:e.x,y:e.y,value:ENEMIES[e.kind].xp});
       else obtained+=ENEMIES[e.kind].xp;
@@ -454,7 +614,11 @@ export class GameModel {
     this.gems=this.gems.filter(g=>{
       const dx=p.x-g.x,dy=p.y-g.y,d=length(dx,dy);
       if(d<30){obtained+=g.value;return false}
-      if(d<115+(this.passives.magnet??0)*35&&d>0){g.x+=dx/d*430*dt;g.y+=dy/d*430*dt}
+      const vacuum=this.field.buffs.vacuum>0;
+      if(vacuum||d<115+(this.passives.magnet??0)*35){
+        const travel=Math.min(d,(vacuum?1150:430)*dt);
+        g.x+=dx/d*travel;g.y+=dy/d*travel;
+      }
       return true;
     });
     if(obtained>0){

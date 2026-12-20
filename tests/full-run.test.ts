@@ -6,7 +6,7 @@ test('ten connected stages can be cleared by collecting gems and choosing real u
  const clears:number[]=[];
  for(let i=0;i<97000&&m.phase!=='won'&&m.phase!=='lost';i++){
   if(m.phase==='upgrade'){
-    const order=['prism','sunwheel','star','frost','orbit','flare','gravity','power','focus','regen','armor','vigor','magnet','haste','wisdom','heal'];
+    const order=['prism','sunwheel','frost','orbit','flare','garden','butterfly','gravity','power','focus','regen','armor','vigor','magnet','haste','wisdom','heal'];
     const rank=(id:string)=>id.startsWith('evolve:')?-1:order.indexOf(id);
     assert.ok(m.choose([...m.options].sort((a,b)=>rank(a)-rank(b))[0]));
     continue;
@@ -34,7 +34,7 @@ test('ten connected stages can be cleared by collecting gems and choosing real u
       if(gap>best){best=gap;dx=x;dy=y}
     }
   }
-  if(m.awakened&&m.awakenCooldown<=0&&m.enemies.length>8)m.awaken();
+  if(m.ultimateReady&&m.enemies.length>8)m.awaken();
   // Use only directions available on a keyboard.
   if(dx||dy){
     const angle=Math.round(Math.atan2(dy,dx)*4/Math.PI)*Math.PI/4;
@@ -50,5 +50,5 @@ test('ten connected stages can be cleared by collecting gems and choosing real u
  assert.ok(clears[0]>=10&&clears[0]<=20);
  assert.ok(m.time>=1900&&m.time<=2400);
  assert.ok(clears[9]>clears[7]);
- assert.equal(Object.keys(m.spells).length,5);assert.ok(m.evolved.size>0);
+ assert.equal(m.equipped.length,5);assert.ok(m.evolved.size>0);
 });

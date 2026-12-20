@@ -1,15 +1,21 @@
+import { itemKinds,ITEMS,type Buff } from './field.ts';
+import { FieldView } from './fieldView.ts';
+import { dragControl } from './controls.ts';
+import { home,emblem } from './menu.ts';
+import { ULTIMATES,starterIds,ultimateArt,type UltimateId } from './ultimates.ts';
+import { drawUltimate, trails } from './effects.ts';
 import Phaser from 'phaser';
-import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
+import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,NORMAL_STAGES,HARD_STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
 import { GameModel,type Enemy,type Cue,type FX } from './sim.ts';
 import './style.css';
 
 const root=document.querySelector<HTMLDivElement>('#app')!;
 const timeText=(t:number)=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
-const unlockText='LV. '+GROWTH.awakenLevel+'에서 해금';
-root.innerHTML=`
+root.classList.add('home');
+root.innerHTML=`${home}
 <header class="top">
   <div class="brand"><span class="brand-mark">✦</span>NOVA</div>
-  <div class="top-actions"><button id="sound" aria-label="소리 전환">소리 켜기</button><button id="pause" disabled>일시정지</button></div>
+  <div class="top-actions"><button data-settings>설정</button><button id="pause" disabled>일시정지</button></div>
 </header>
 <main class="shell">
   <div class="hud" aria-live="off">
@@ -35,22 +41,10 @@ root.innerHTML=`
   </div>
   <div class="arena" id="arena">
     <div id="game"></div>
+    <div id="buffs"></div>
     <div class="fps" id="fps"></div>
     <div class="notifications" id="notifications" role="status"></div>
     <div class="boss-meter" id="boss-meter" hidden><span id="boss-name"></span><div class="track"><div id="boss-hp"></div></div></div>
-    <section class="overlay title-overlay" id="title">
-      <div class="title-copy">
-        <span class="title-kicker">별빛 마법사 · 리라</span>
-        <h1>NOVA</h1>
-        <p>마법을 골라 진화시키고 패시브로 힘을 더하세요.<br>4분 안에 보스를 쓰러뜨리면 바로 다음 전장으로 이동합니다.</p>
-        <div class="title-meta">스테이지 ${STAGES.length}개 <span>·</span> 각 ${STAGES[0].duration/60}분 <span>·</span> 공격 마법 최대 ${MAX_SPELLS}개</div>
-        <ol class="journey">${STAGES.map(stage=>`<li><img src="${asset(stage.map)}" alt="">${stage.name}</li>`).join('')}</ol>
-        <button class="primary" id="start">전투 시작 <span>✦</span></button>
-        <div class="how">WASD / 방향키로 이동·조준　·　멈추면 자동 조준　·　Q 별의 축복</div>
-        <div class="record" id="best-score"></div>
-      </div>
-      <div class="title-art"><img src="${asset('portraits/lyra.webp')}" alt="별빛 마법사 리라"></div>
-    </section>
     <section class="overlay choice-overlay" id="upgrade" hidden>
       <div class="panel">
         <div class="eyebrow">레벨 업</div><h2>강화 선택</h2><p id="upgrade-context"></p>
@@ -76,34 +70,98 @@ root.innerHTML=`
       <div id="spells" class="spell-row"></div>
     </div>
     <div class="traits">
-      <div class="eyebrow">패시브</div>
-      <div id="passives"></div>
+      <div class="eyebrow">궁극기</div>
+      <div id="ultimate-list"></div>
     </div>
-    <div class="awakening"><button id="awaken" disabled><img src="${asset('icons/awaken.webp')}" alt=""><span class="key">Q</span><span><b>별의 축복</b><small id="awaken-status">${unlockText}</small></span></button></div>
+    <div class="awakening"><select id="learned" aria-label="습득한 궁극기" hidden></select><button id="awaken" disabled><span id="sigil"></span><span class="key">Q</span><span><b id="ability"></b><small id="awaken-status"></small></span></button></div>
   </div>
-  <footer>마법 레벨 5 달성 후 진화 가능 <span>·</span> 결정으로 경험치 획득 <span>·</span> ESC 일시정지<br><small>Art by NOVA with VARCO 3D · Powered by VARCO Sound</small></footer>
+  <footer>드래그 / WASD / 방향키 이동 · 정지 시 전방 조준 · Q 궁극기 · ESC 일시정지</footer>
 </main>`;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const btn=(id:string)=>el<HTMLButtonElement>(id);
-let model:GameModel|null=null, scene:AstralScene|null=null, started=false, muted=true;
+let model:GameModel|null=null, scene:AstralScene|null=null, started=false;
+let selected:UltimateId='void';
+function selectUltimate(id:UltimateId){
+  selected=id;
+  const u=ULTIMATES[id];
+  for(const button of Array.from(document.querySelectorAll<HTMLButtonElement>('#picker button'))){
+    button.setAttribute('aria-pressed',String(button.dataset.id===id));
+  }
+  el('selection').innerHTML=`<strong style="color:${u.color}">${u.name}</strong> ${u.duration}초 지속 · 쿨타임 ${u.cooldown}초<br>${u.effect}`;
+  el('sigil').innerHTML=emblem(id);
+  el('ability').textContent=u.name;
+}
+el('picker').querySelectorAll('button').forEach(button=>button.onclick=()=>selectUltimate(button.dataset.id as UltimateId));
+selectUltimate(selected);
+const difficulty=el<HTMLSelectElement>('difficulty');
+const learned=el<HTMLSelectElement>('learned');
+function unlockNormal(){
+  difficulty.options[1].disabled=false;
+  difficulty.options[1].textContent='보통 · 15스테이지';
+}
+function unlockHard(){
+  difficulty.options[2].disabled=false;
+  difficulty.options[2].textContent='어려움 · 20스테이지';
+}
+try{if(localStorage.getItem('nova-normal-cleared')==='1')unlockHard()}catch{}
+try{if(localStorage.getItem('nova-easy-cleared')==='1')unlockNormal()}catch{}
+learned.onchange=()=>{
+  const id=learned.value as UltimateId;
+  if(model?.learned.includes(id)){model.ultimateId=id;paintUI(true)}
+};
+const stick=dragControl(el('game'),()=>model?.phase==='playing');
+const settings=el<HTMLDialogElement>('settings');
+const guide=el<HTMLDialogElement>('guide');
+btn('guide-open').onclick=()=>guide.showModal();
+let resumeOnClose=false;
+document.querySelectorAll<HTMLButtonElement>('[data-settings]').forEach(button=>button.onclick=()=>{
+  resumeOnClose=model?.phase==='playing';
+  if(resumeOnClose)pause();
+  settings.showModal();
+});
+settings.onclose=()=>{
+  if(resumeOnClose&&model?.phase==='paused'&&!document.hidden)pause();
+  resumeOnClose=false;
+};
+const gain={bgm:1,sfx:1};
+for(const id of ['bgm','sfx'] as const){
+  const input=el<HTMLInputElement>(id);
+  let saved=null;
+  try{saved=localStorage.getItem('nova-'+id)}catch{}
+  input.value=saved??'100';
+  const sync=()=>{
+    gain[id]=input.valueAsNumber/100;
+    input.nextElementSibling!.textContent=input.value+'%';
+  };
+  sync();
+  input.oninput=()=>{
+    sync();
+    try{localStorage.setItem('nova-'+id,input.value)}catch{}
+    if(id==='sfx')scene?.sound.setVolume(gain.sfx);
+    else updateMusic();
+  };
+  if(id==='sfx')input.onchange=()=>sound('collect');
+}
 let best=0; try{best=Number(localStorage.getItem('nova-best-kills')??0)||0}catch{}
 const keys=new Set<string>();
 const pressed=(...s:string[])=>s.some(k=>keys.has(k));
 const volumes:Record<Cue,number>={
-  star:.095,frost:.22,orbit:.13,flare:.18,gravity:.2,prism:.12,sunwheel:.15,awaken:.33,
+  pickup:.26,garden:.17,butterfly:.14,'ult-slice':.16,star:.095,frost:.22,orbit:.13,flare:.18,gravity:.2,prism:.12,sunwheel:.15,awaken:.33,
   collect:.13,level:.28,hit:.28,boss:.36
 };
+const samples:Partial<Record<Cue,string>>={butterfly:'prism',garden:'gravity',pickup:'collect'};
 const lastPlayed=new Map<Cue,number>();
 function sound(name:Cue){
-  if(muted||!scene?.cache.audio.exists(name))return;
+  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):samples[name]??name;
+  if(!gain.sfx||!scene?.cache.audio.exists(key))return;
   const interval=name==='orbit'?310:name==='collect'?140:70;
   const now=scene.time.now;
   if(now-(lastPlayed.get(name)??-Infinity)<interval)return;
   lastPlayed.set(name,now);
   const evolved=name in SPELLS&&model?.evolved.has(name as SpellId);
-  scene.sound.play(name,{volume:volumes[name],rate:evolved?1.12:1});
+  scene.sound.play(key,{volume:volumes[name],rate:evolved?1.12:name==='butterfly'?1.5:name==='garden'?.78:name==='pickup'?1.45:1});
 }
-// Stream from the static site only after the player enables sound.
+// Start streaming on the first play gesture.
 const music=document.createElement('audio');
 music.preload='none';
 music.id='battle-music';
@@ -111,23 +169,25 @@ root.appendChild(music);
 const tracks=['garden-1','garden-2'];
 let track=-1;
 function playTrack(index:number){
+  if(model&&model.stages!==STAGES&&(model.bossSpawned||model.stageIndex>=10))index=2;
   if(track!==index){
     track=index;
-    music.src=asset('audio/'+tracks[track]+'.mp3');
+    music.src=asset(track===2?'audio/afterglow.wav':'audio/'+tracks[track]+'.mp3');
   }
   music.playbackRate=model?.bossSpawned?1.08:1;
-  music.volume=model?.bossSpawned?.31:.23;
+  music.volume=gain.bgm*(model?.bossSpawned?.31:.23);
   void music.play().catch(()=>{ /* Playback can be interrupted by pause, mute or retry. */ });
 }
 function updateMusic(){
   if(!started||!model||model.phase==='lost'||model.phase==='won'){
     music.pause();track=-1;return;
   }
-  if(muted||model.phase==='paused'||document.hidden){music.pause();return}
-  playTrack(track<0?model.stageIndex%tracks.length:music.ended?(track+1)%tracks.length:track);
+  music.volume=gain.bgm*(model.bossSpawned?.31:.23);
+  if(!gain.bgm||model.phase==='paused'||document.hidden){music.pause();return}
+  playTrack(track<0?model.stageIndex%tracks.length:track===2?model.stageIndex%2:music.ended?(track+1)%tracks.length:track);
 }
 music.onended=()=>{
-  if(track>=0&&!muted&&model&&model.phase!=='paused'&&!document.hidden){
+  if(track>=0&&gain.bgm&&model&&model.phase!=='paused'&&!document.hidden){
     playTrack((track+1)%tracks.length);
   }
 };
@@ -136,9 +196,11 @@ function renderBest(){el('best-score').textContent='최고 격파 기록 · '+be
 renderBest();
 function start(){
  if(!scene)return;
- lastPlayed.clear();track=-1;model=new GameModel();lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
+ root.classList.remove('home');
+ lastPlayed.clear();track=-1;model=new GameModel(undefined,difficulty.value==='hard'&&!difficulty.options[2].disabled?HARD_STAGES:difficulty.value==='normal'&&!difficulty.options[1].disabled?NORMAL_STAGES:STAGES);model.ultimateId=selected;lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
 }
 function toTitle(){
+ root.classList.add('home');
  started=false;model=null;keys.clear();scene?.resetVisuals();updateMusic();
  show('title',true);renderBest();paintUI(true);
 }
@@ -146,9 +208,13 @@ function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true)
 function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();updateMusic();paintUI(true)}}
 function awaken(){if(model?.awaken())paintUI(true)}
 btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;btn('awaken').onclick=awaken;
-btn('sound').onclick=()=>{muted=!muted;if(muted)scene?.sound.stopAll();btn('sound').textContent=muted?'소리 켜기':'음소거';updateMusic()};
+// A second finger during a drag does not produce a synthetic click.
+btn('awaken').onpointerdown=e=>{
+  if(e.pointerType==='touch'&&!btn('awaken').disabled){e.preventDefault();awaken()}
+};
 const controlKey=(e:KeyboardEvent)=>/^Key[WASDQ]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
 document.addEventListener('keydown',e=>{
+ if(settings.open||guide.open)return;
  const k=controlKey(e);if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','q','1','2','3'].includes(k)&&started)e.preventDefault();
  if(e.repeat&&['escape','q','1','2','3'].includes(k))return;
  keys.add(k);if(k==='escape')pause();if(k==='q')awaken();if(model?.phase==='upgrade'&&['1','2','3'].includes(k)){const id=model.options[Number(k)-1];if(id)select(id)}
@@ -163,33 +229,29 @@ function icon(key:string){
 }
 
 function renderLoadout(m:GameModel){
-  const spells=Object.keys(m.spells) as SpellId[];
+  const spells=m.equipped;
   el('slot-count').textContent=spells.length+' / '+MAX_SPELLS;
   el('spells').innerHTML=Array.from({length:MAX_SPELLS},(_,slot)=>{
     const id=spells[slot];
     if(!id)return `<div class="empty-slot" aria-label="빈 마법 칸 ${slot+1}"><span>✧</span></div>`;
     const evolved=m.evolved.has(id);
     const info=evolved?SPELLS[id].evolution:SPELLS[id];
-    const label=evolved?'✦ 진화':m.spells[id]===SPELLS[id].max?'진화 가능':'Lv. '+m.spells[id];
+    const rank=m.evolutionRank(id);
+    const label=evolved?('★'.repeat(Math.min(5,rank))+(rank>5?' +'+(rank-5):'')):m.spells[id]===SPELLS[id].max?'진화 가능':'Lv. '+m.spells[id];
     return `<div class="spell ${evolved?'evolved':''}" title="${info.name} · ${info.description}">
       ${icon(id)}<span><span class="spell-name">${info.name}</span><b>${label}</b></span>
     </div>`;
   }).join('');
-  const passives=Object.keys(m.passives) as PassiveId[];
-  el('passives').innerHTML=passives.length?passives.map(id=>{
-    const passive=PASSIVES[id],level=m.passives[id];
-    return `<span class="passive" title="${passive.name} Lv. ${level} · ${passive.description}" aria-label="${passive.name} 레벨 ${level}">
-      ${icon(passive.icon)}<b>${level}</b>
-    </span>`;
-  }).join(''):'<span class="traits-empty">레벨 업 시 선택 가능</span>';
+
 }
 
 function choiceInfo(m:GameModel,id:UpgradeId){
   if(id==='heal')return {icon:id,name:'별빛 회복',type:'즉시 회복',description:'체력을 최대 40 회복합니다.',bonus:'장착 칸을 쓰지 않습니다.'};
   if(id.startsWith('evolve:')){
-    const base=id.slice('evolve:'.length) as SpellId;
+    const base=id.slice('evolve:'.length) as Exclude<SpellId,'star'>;
     const spell=SPELLS[base];
-    return {icon:base,...spell.evolution,type:spell.name+' 진화',bonus:'피해 +25% · 기존 칸 유지'};
+    const rank=m.evolutionRank(base);
+    return {icon:base,...spell.evolution,type:spell.name+' 진화 ★'+(rank+1),bonus:rank?'기본 피해 배율 +14%p':'피해 +25% · 시전 형태 진화'};
   }
   if(id in PASSIVES){
     const passive=PASSIVES[id as PassiveId];
@@ -204,7 +266,7 @@ function choiceInfo(m:GameModel,id:UpgradeId){
 }
 
 function renderChoices(m:GameModel){
-  const used=Object.keys(m.spells).length;
+  const used=m.equipped.length;
   const later=Object.values(SPELLS).filter(spell=>spell.unlockedAt>m.level+1);
   const next=Math.min(...later.map(spell=>spell.unlockedAt));
   let hint='';
@@ -225,6 +287,7 @@ function renderChoices(m:GameModel){
 }
 
 function renderStage(m:GameModel){
+  el('stage-progress').innerHTML=m.stages.map(s=>`<span title="${s.name}"></span>`).join('');
   el('stage-number').textContent='STAGE '+(m.stageIndex+1)+' / '+m.stages.length;
   el('stage-name').textContent=m.stage.name;
   el('stage-limit').textContent=' / '+timeText(m.stage.duration);
@@ -241,15 +304,63 @@ function paintUI(force=false){
     lastStage=m.stageIndex;
   }
   if(force)renderLoadout(m);
+  const ul=el('ultimate-list');
+  const signature=m.learned.join()+m.ultimateId+(m.ultimateReady?'ready':'waiting');
+  if(ul.dataset.signature!==signature){
+    ul.dataset.signature=signature;
+    ul.replaceChildren(...m.learned.map(id=>{
+      const button=document.createElement('button');
+      button.innerHTML=emblem(id);
+      button.title=ULTIMATES[id].name+' · 클릭 / 터치로 사용';
+      button.setAttribute('aria-label',ULTIMATES[id].name);
+      button.className=(m.ultimateId===id?'selected ':'')+(m.ultimateReady?'ready':'');
+      const cast=()=>{
+        if(m.phase!=='playing'||!m.ultimateReady)return;
+        m.ultimateId=id;
+        awaken();
+      };
+      button.onclick=cast;
+      button.onpointerdown=event=>{
+        if(event.pointerType==='touch'){event.preventDefault();cast()}
+      };
+      return button;
+    }));
+    if(!m.learned.length)ul.textContent='2스테이지 클리어 시 습득';
+  }
   el('level').textContent='LV. '+m.level;
+  const buffs=m.field.buffs;
+  const active=(Object.keys(buffs) as Buff[]).filter(id=>buffs[id]>0);
+  const buffBar=el('buffs');
+  const stamp=active.map(id=>id+Math.ceil(buffs[id])).join();
+  if(buffBar.dataset.stamp!==stamp){
+    buffBar.dataset.stamp=stamp;
+    buffBar.innerHTML=active.map(id=>`<span title="${ITEMS[id].name}"><img src="${asset('icons/'+id+'.webp')}" alt="${ITEMS[id].name}">${Math.ceil(buffs[id])}초</span>`).join('');
+  }
   el('timer').textContent=timeText(m.stageTime);
   el('kills').textContent=String(m.kills);
   el('hp-number').textContent=Math.ceil(p.hp)+' / '+p.maxHp;
   el('hp-bar').style.width=(100*p.hp/p.maxHp)+'%';
   el('xp-number').textContent=m.xp+' / '+m.xpNeed;
   el('xp-bar').style.width=Math.min(100,100*m.xp/m.xpNeed)+'%';
-  btn('awaken').disabled=!(m.awakened&&m.awakenCooldown<=0&&m.phase==='playing');
-  el('awaken-status').textContent=!m.awakened?unlockText:m.awakenCooldown>0?Math.ceil(m.awakenCooldown)+'초 후 준비':'사용 가능';
+  if(learned.dataset.ids!==m.learned.join()){
+    learned.dataset.ids=m.learned.join();
+    learned.innerHTML=m.learned.map(id=>`<option value="${id}">${ULTIMATES[id].name}</option>`).join('');
+  }
+  learned.hidden=true;
+  learned.value=m.ultimateId;
+  if(el('sigil').dataset.id!==m.ultimateId){
+    el('sigil').dataset.id=m.ultimateId;
+    el('sigil').innerHTML=emblem(m.ultimateId);
+  }
+  el('ability').textContent=ULTIMATES[m.ultimateId].name;
+  if(m.phase==='won'&&m.stages===STAGES&&difficulty.options[1].disabled){
+    unlockNormal();try{localStorage.setItem('nova-easy-cleared','1')}catch{}
+  }
+  if(m.phase==='won'&&m.stages===NORMAL_STAGES&&difficulty.options[2].disabled){
+    unlockHard();try{localStorage.setItem('nova-normal-cleared','1')}catch{}
+  }
+  btn('awaken').disabled=!(model&&m.ultimateReady&&m.phase==='playing');
+  el('awaken-status').textContent=!m.ultimateUnlocked?'2스테이지 클리어 시 해금':m.activeUltimate?'발동 중 '+Math.ceil(m.activeUltimate.spec.duration-m.activeUltimate.age)+'초':m.awakenCooldown>0?Math.ceil(m.awakenCooldown)+'초 후 준비':'사용 가능';
   const boss=m.boss;
   show('boss-meter',!!boss);
   el('boss-hp').style.width=(boss?100*boss.hp/boss.maxHp:0)+'%';
@@ -271,9 +382,13 @@ function paintUI(force=false){
     el('result-title').textContent=m.phase==='won'?'모든 스테이지 클리어':'별빛이 잠들다';
     const outOfTime=m.phase==='lost'&&m.stageTime>=m.stage.duration;
     el('result-info').textContent=timeText(m.time)+' 생존 · '+m.kills+' 격파 · LV. '+m.level+(outOfTime?' · 시간 내 보스 격파 실패':'');
+    if(m.phase==='won'&&m.stages===STAGES)el('result-info').textContent+=' · 보통 난이도 해금';
+    if(m.phase==='won'&&m.stages===NORMAL_STAGES)el('result-info').textContent+=' · 어려움 난이도 해금';
+    if(m.phase==='won')el('result-info').textContent+=' · 습득 '+ULTIMATES[m.ultimateId].name;
     if(m.kills>best){best=m.kills;try{localStorage.setItem('nova-best-kills',String(best))}catch{}}
     updateMusic();
   }
+  if(m.phase!=='playing'||!model)stick.reset();
   lastPhase=m.phase;
 }
 let lastStage=-1;
@@ -283,35 +398,110 @@ class AstralScene extends Phaser.Scene {
   private hero!:Phaser.GameObjects.Image;
   private ground!:Phaser.GameObjects.Image;
   private currentStage=-1;
+  private fieldView!:FieldView;
   private dynamic!:Phaser.GameObjects.Graphics;
   private views=new Map<number,Phaser.GameObjects.Image>();
   private uiTick=0;private inBossFight=false;
   constructor(){super('astral')}
   preload(){
+    this.load.spritesheet('walk',asset('enemies/walk.webp'),{frameWidth:192,frameHeight:192});
+    for(const key of [...itemKinds,'butterfly','garden'])this.load.image(key,asset('icons/'+key+'.webp'));
     this.load.spritesheet('lyra',asset(LYRA_SHEET.path),{frameWidth:LYRA_SHEET.frameSize,frameHeight:LYRA_SHEET.frameSize});
     this.load.spritesheet('lyra-run',asset(LYRA_RUN.path),{frameWidth:LYRA_RUN.frameSize,frameHeight:LYRA_RUN.frameSize});
     STAGES.forEach((s,i)=>this.load.image('map'+i,asset(s.map)));
     for(const [key,path] of Object.entries(ASSET_KEYS))this.load.image(key,asset(path));
-    for(const name of Object.keys(volumes))this.load.audio(name,asset('audio/'+name+'.wav'));
+    for(const id of [...starterIds,'seal','slash','shatter']){
+      this.load.image('ult-'+id,asset('effects/ult-'+id+'.webp'));
+    }
+    const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&!(k in samples)),...starterIds.map(id=>'ult-'+id)];
+    for(const name of cues)this.load.audio(name,asset('audio/'+name+'.wav'));
   }
   create(){
     this.ground=this.add.image(0,0,'map0').setOrigin(0).setTint(0xc2d4df);
+    this.fieldView=new FieldView(this);
     this.dynamic=this.add.graphics().setDepth(2);
     this.warnings=this.add.graphics().setDepth(5);
     this.hero=this.add.image(W/2,H/2,'lyra',2).setDepth(4).setScale(80/LYRA_SHEET.frameSize);
+    this.sound.setVolume(gain.sfx);
+    new ResizeObserver(()=>this.resizeView()).observe(el('game'));
+    this.resizeView();
     scene=this;this.hero.setVisible(false);btn('start').disabled=false;
   }
-  resetVisuals(){if(!this.hero)return;for(const v of this.views.values())v.destroy();this.views.clear();this.dynamic.clear();this.warnings.clear();
+  private resizeView(){
+    const {clientWidth:w,clientHeight:h}=el('game');
+    if(!w||!h)return;
+    const ratio=Math.min((w/h>2?1500:1280)/w,1160/h);
+    const width=Math.round(w*ratio),height=Math.round(h*ratio);
+    if(width!==this.scale.width||height!==this.scale.height)this.scale.resize(width,height);
+  }
+  resetVisuals(){if(!this.hero)return;for(const v of this.views.values())v.destroy();this.views.clear();this.fieldView.clear();this.dynamic.clear();this.warnings.clear();
     for(const v of this.flashes.values())v.destroy();
+    for(const light of this.spellLights)light.setVisible(false);
     this.flashes.clear();this.hero.setVisible(!!model)}
   private syncStage(m:GameModel){
     if(this.currentStage!==m.stageIndex){
       this.currentStage=m.stageIndex;
-      this.ground.setTexture('map'+m.stageIndex).setDisplaySize(m.stage.width,m.stage.height);
+      this.ground.setTexture('map'+STAGES.findIndex(s=>s.map===m.stage.map)).setTint(m.stageIndex>=10?m.stage.tint:0xc2d4df).setDisplaySize(m.stage.width,m.stage.height);
     }
+    m.viewWidth=this.scale.width;m.viewHeight=this.scale.height;
     const camera=m.camera;
     this.cameras.main.setScroll(camera.x,camera.y);
     el('arena').classList.toggle('near-top',m.player.y-camera.y<85);
+  }
+  private spellLights:Phaser.GameObjects.Image[]=[];
+  private drawLights(m:GameModel){
+    // Share soft, additive lights between casts without allocating sprites every frame.
+    let count=0;
+    const light=(x:number,y:number,color:number,size:number,alpha:number,texture='glow',angle=0)=>{
+      const v=this.spellLights[count]??=this.add.image(0,0,'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(2.5);
+      if(v.texture.key!==texture)v.setTexture(texture);
+      v.setVisible(true).setRotation(angle).setPosition(x,y).setTint(color).setDisplaySize(size,size).setAlpha(alpha);
+      count++;
+    };
+    for(const b of m.bullets){
+      if(b.spell==='blade'){
+        const angle=Math.atan2(b.vy,b.vx);
+        light(b.x,b.y,0xffc861,96,.33);
+        light(b.x-28*Math.cos(angle),b.y-28*Math.sin(angle),0xfff3c9,133,1,'ult-blade',angle-Math.PI/2);
+      }else light(b.x,b.y,SPELLS[b.spell].color,b.spell==='flare'?136:85,.65);
+    }
+    for(const b of m.blades){
+      light(b.x,b.y,0xffcc65,98,.56);
+      light(b.x,b.y,0xffdc93,100,.84,'ult-slash',b.angle-.8);
+    }
+    for(const f of m.fx){
+      if(f.kind!=='beam'&&f.kind!=='rift')continue;
+      const d=f.r*(1-f.life/f.maxLife);
+      light(f.x+Math.cos(f.angle)*d,f.y+Math.sin(f.angle)*d,f.color,150,.8);
+    }
+    const u=m.activeUltimate;
+    if(u){
+      const color=parseInt(u.spec.color.slice(1),16);
+      const t=u.age,a=Math.min(1,(u.spec.duration-t)*4);
+      const pulse=Math.max(0,(u.nextPulse-t)/u.spec.interval);
+      const {x,y}=u.center;
+      light(m.player.x,m.player.y,0xffffff,174+10*pulse,a*(u.id==='blade'?.75:.48)*Math.min(1,.22+t*1.8),'ult-seal',-t*.85);
+      if(u.id==='void')light(x,y,0xffffff,372+18*pulse,a,'ult-void',t*1.9);
+      if(u.id==='sun')light(x,y,0xffffff,435,a*.58,'ult-sun',t*.54);
+      if(u.id==='ice')light(x,y-68,0xffffff,94,a,'ult-ice');
+      if(u.id==='storm'&&u.strikes.length){
+        const first=u.strikes[0];
+        light(first.x+24,first.y-55,0xffffff,166,a*pulse,'ult-storm');
+      }
+      if(u.id==='meteor')for(const pos of u.strikes){
+        light(pos.x+56,pos.y-62,0xffffff,293,pulse,'ult-meteor',-.18);
+        light(pos.x,pos.y,0xffbd68,262,pulse,'ult-shatter',t);
+      }
+      for(const pos of u.strikes)light(pos.x,pos.y,color,u.id==='meteor'?385:170,.9);
+      if(u.id==='void'||u.id==='sun'||u.id==='ice'){
+        for(let i=0;i<8;i++){
+          const a=u.age*(u.id==='void'?2:.7)+i*Math.PI/4;
+          const d=u.spec.radius*(u.id==='void'?.32:.8);
+          light(u.center.x+d*Math.cos(a),u.center.y+d*Math.sin(a),color,200,.5);
+        }
+      }
+    }
+    for(let i=count;i<this.spellLights.length;i++)this.spellLights[i].setVisible(false);
   }
   private flashes=new Map<FX,Phaser.GameObjects.Image>();
   private warnings!:Phaser.GameObjects.Graphics;
@@ -334,11 +524,11 @@ class AstralScene extends Phaser.Scene {
       const g=this.dynamic,r=f.r,c=f.color;
       let flash=this.flashes.get(f);
       if(!flash){
-        flash=this.add.image(f.x,f.y,'impact').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
+        flash=this.add.image(f.x,f.y,f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
         this.flashes.set(f,flash);
       }
       const size=r*(1.45+t*.9);
-      flash.setTint(c).setRotation(f.angle+t*.45).setDisplaySize(size,size).setAlpha(a*.9);
+      flash.setTint(c).setRotation(f.angle+t*.45).setDisplaySize(size,size).setAlpha(a*(f.spell==='awaken'?.4:.9));
       g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
       if(f.spell==='orbit'||f.spell==='sunwheel'){
         const turn=f.spell==='orbit'?1:-1;
@@ -353,10 +543,11 @@ class AstralScene extends Phaser.Scene {
           g.fillStyle(color,a).fillTriangle(0,-3,0,3,r*(1.1+t),y);
         });
       }else{
-        const count=f.spell==='awaken'?16:f.spell==='frost'?5:8;
+        const fan=f.spell==='frost'&&f.kind==='spark';
+        const count=fan?5:f.spell==='frost'?30:f.spell==='awaken'?16:8;
         if(f.spell==='frost')g.rotateCanvas(-1.7);
         for(let i=0;i<count;i++){
-          g.rotateCanvas(f.spell==='frost'?.56:Math.PI*2/count);
+          g.rotateCanvas(fan?.56:Math.PI*2/count);
           const d=f.spell==='gravity'?r*a:r*(.3+t*.7),w=f.spell==='awaken'?9:4;
           const tip=d+(i%2?.22:.48)*r*a;
           g.fillStyle(c,a).fillTriangle(d,-w,d,w,tip,0);
@@ -370,6 +561,7 @@ class AstralScene extends Phaser.Scene {
   private drawMagic(m:GameModel){
     const g=this.dynamic;
     for(const b of m.bullets){
+      if(b.spell==='blade'||b.spell==='butterfly')continue;
       const color=SPELLS[b.spell].color;
       g.save().translateCanvas(b.x,b.y).rotateCanvas(Math.atan2(b.vy,b.vx));
       if(m.evolved.has(b.spell)){
@@ -477,32 +669,51 @@ class AstralScene extends Phaser.Scene {
     const lift=running&&step%3===2;
     g.fillStyle(0x071325,.24).fillEllipse(p.x,ground,58,18);
     g.fillStyle(0x020b1c,lift?.35:.64).fillEllipse(p.x,ground,lift?33:43,lift?9:12);
-    g.lineStyle(1.5,m.awakened?0xffdf92:0x76d6ec,.68).strokeEllipse(p.x,ground,56,17);
+    g.lineStyle(1.5,m.ultimateReady?0xffdf92:0x76d6ec,.68).strokeEllipse(p.x,ground,56,17);
     if(m.evolved.size)g.lineStyle(1,0xffd69c,.42).strokeEllipse(p.x,ground,66,21);
   }
+  get enemyFrames(){return Array.from(this.views.values(),v=>Number(v.frame.name))}
   get displayedPose(){
     return {sheet:this.hero.texture.key,frame:Number(this.hero.frame.name),mirrored:this.hero.flipX};
   }
   private renderEnemy(e:Enemy,m:GameModel){
-    let v=this.views.get(e.id);const size=e.kind==='eclipse'?126:e.kind==='construct'?60:49;
-    if(!v){v=this.add.image(e.x,e.y,e.kind).setDepth(3).setDisplaySize(size,size);this.views.set(e.id,v)}
-    v.setPosition(e.x,e.y+Math.sin(m.time*5.5+e.id)*2.5);v.setTint(e.slow>0?0xa2cdff:m.stage.tint);
+    const boss=e.kind==='eclipse',spider=e.kind==='construct';
+    const size=boss?142:spider?69:56;
+    const phase=e.stride/(boss?76:spider?41:37)+e.id*.37;
+    const step=e.moving?Math.floor(phase*4)%4:0;
+    const frame=(boss?8:spider?4:0)+step;
+    let v=this.views.get(e.id);
+    if(!v){
+      v=this.add.image(e.x,e.y,'walk',frame).setDepth(3).setDisplaySize(size,size);
+      this.views.set(e.id,v);
+    }
+    if(Number(v.frame.name)!==frame)v.setFrame(frame);
+    const lift=e.moving?Math.sin(phase*Math.PI*2)**2:0;
+    const ground=e.y+size*(.37-lift*.019);
+    this.dynamic.fillStyle(0x02091c,.48).fillEllipse(e.x,ground,size*(.74-.11*lift),size*.22);
+    v.setPosition(e.x,e.y-size*(.05+lift*.041)).setFlipX(e.left)
+      .setTint(e.stun>0?0x73f5ff:e.slow>0?0xa2cdff:e.kind==='runner'?0xff794a:m.stage.tint);
     if(e.kind==='eclipse'||e.hp<e.maxHp){this.dynamic.fillStyle(0x091326,.8);this.dynamic.fillRoundedRect(e.x-size*.36,e.y-size*.45,size*.72,5,2);this.dynamic.fillStyle(e.kind==='eclipse'?0xff718d:0x80cfb0);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72*e.hp/e.maxHp,4)}
   }
   update(_now:number,delta:number){
     if(!model||!started)return;const m=model;
+    const prevPulse=m.activeUltimate?.nextPulse;
     // Sub-step large frames; background tab is paused by visibility handlers.
     if(m.phase==='playing'){
       const dx=Number(pressed('d','arrowright'))-Number(pressed('a','arrowleft')),dy=Number(pressed('s','arrowdown'))-Number(pressed('w','arrowup'));
-      let remaining=Math.min(delta/1000,.12);while(remaining>1e-9){const dt=Math.min(remaining,.025);m.step(dt,{x:dx,y:dy});remaining-=dt}
+      let remaining=Math.min(delta/1000,.12);while(remaining>1e-9){const dt=Math.min(remaining,.025);m.step(dt,stick.input.x||stick.input.y?stick.input:{x:dx,y:dy});remaining-=dt}
     }
     this.syncStage(m);
     this.dynamic.clear();const g=this.dynamic,p=m.player;
+    if(m.activeUltimate)drawUltimate(g,m.activeUltimate);
+    this.fieldView.draw(m,g);
     this.drawHero(m);
     const ids=new Set(m.enemies.map(e=>e.id));for(const [id,v] of this.views)if(!ids.has(id)){v.destroy();this.views.delete(id)}
     for(const e of m.enemies)this.renderEnemy(e,m);
     for(const gem of m.gems){g.fillStyle(0x87f4e6,.92);g.fillTriangle(gem.x,gem.y-6,gem.x+4,gem.y,gem.x,gem.y+6);g.fillTriangle(gem.x,gem.y-6,gem.x-4,gem.y,gem.x,gem.y+6)}
+    trails(g,m);
     this.drawMagic(m);
+    this.drawLights(m);
     if(p.steering){
       g.save().translateCanvas(p.x,p.y).rotateCanvas(m.facingAngle);
       g.lineStyle(7,0x082235,.85).lineBetween(43,-9,56,0).lineBetween(56,0,43,9);
@@ -512,6 +723,7 @@ class AstralScene extends Phaser.Scene {
     this.drawImpacts(m);
     const boss=m.boss;
     if(boss){
+      const {viewWidth:W,viewHeight:H}=m;
       const cx=m.camera.x+W/2,cy=m.camera.y+H/2;
       const dx=boss.x-cx,dy=boss.y-cy;
       const scale=Math.max(Math.abs(dx)/(W/2-24),Math.abs(dy)/(H/2-24));
@@ -525,21 +737,29 @@ class AstralScene extends Phaser.Scene {
       this.inBossFight=m.bossSpawned;
       updateMusic();
     }
+    const ult=m.activeUltimate;
+    if(ult&&prevPulse!==ult.nextPulse&&ult.strikes.length)sound(ult.id==='meteor'?'flare':'prism');
     for(const cue of new Set(m.sounds))sound(cue);
     m.sounds.length=0;
     this.uiTick+=delta;if(this.uiTick>=80||lastPhase!==m.phase){this.uiTick=0;paintUI();el('fps').textContent=Math.round(this.game.loop.actualFps)+' FPS'}
   }
 }
 btn('start').disabled=true;
-new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor:'#10243b',scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},render:{antialias:true,pixelArt:false},scene:AstralScene,disableContextMenu:true,audio:{disableWebAudio:false}});
+new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor:'#10243b',scale:{mode:Phaser.Scale.NONE},input:{keyboard:false,mouse:false,touch:false},render:{antialias:true,pixelArt:false},scene:AstralScene,disableContextMenu:true,audio:{disableWebAudio:false}});
 if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1'){
   const api={
     snapshot:()=>model?{
       time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,
       phase:model.phase,xpNeed:model.xpNeed,level:model.level,spells:{...model.spells},passives:{...model.passives},
       evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss,
+      playingAudio:scene?.sound.getAllPlaying().map(s=>s.key),
+      ultimate:model.activeUltimate?.id,cooldown:model.awakenCooldown,viewport:[model.viewWidth,model.viewHeight],
+      items:model.field.items,buffs:model.field.buffs,gardens:model.gardens.length,
+      enemyFrames:scene?.enemyFrames,
       pose:scene?.displayedPose,shots:model.bullets.map(({spell,vx,vy})=>({spell,vx,vy}))
     }:null,
+    dropFixture:()=>{if(model)model.field.drop({x:model.player.x,y:model.player.y-120},(()=>{let i=0;return ()=>i++===0?0:.34})())},
+    clearItems:()=>{if(model)model.field.items=[]},
     grantXP:(n:number)=>{model?.grantXP(n);paintUI(true)},
     setTime:(n:number)=>{
       if(!model||model.phase!=='playing')return;
@@ -550,7 +770,9 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
       if(!model?.boss||model.phase!=='playing')return;
       model.boss.hp=0;model.step(.02,{x:0,y:0});paintUI(true);
     },
-    spawn:(kind:'wisp'|'construct'|'eclipse')=>model?.spawn(kind),
+    spawn:(kind:'wisp'|'construct'|'eclipse',dx?:number,dy?:number)=>{
+      if(model)model.spawn(kind,dx===undefined?undefined:{x:model.player.x+dx,y:model.player.y+(dy??0)});
+    },
     choose:(id:UpgradeId)=>select(id)
   };
   Object.assign(window,{__NOVA_HARNESS__:api});

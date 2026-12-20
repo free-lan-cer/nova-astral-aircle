@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {GameModel} from '../src/sim.ts';import {STAGES} from '../src/data.ts';
+import {GameModel} from '../src/sim.ts';import {STAGES,NORMAL_STAGES} from '../src/data.ts';
 const DURATION=STAGES[0].duration,W=STAGES[0].width;
 test('movement is bounded, normalized diagonally',()=>{const m=new GameModel();const x=m.player.x;m.step(.06,{x:1,y:1});assert.ok(m.player.x-x<245*.06);m.player.x=W-35;m.step(.06,{x:1,y:0});assert.equal(m.player.x,W-35);m.player.y=35;m.step(.06,{x:0,y:-1});assert.equal(m.player.y,35)});
 test('XP opens three distinct options and pauses combat until accepted',()=>{const m=new GameModel();m.grantXP(m.xpNeed);assert.equal(m.phase,'upgrade');assert.equal(new Set(m.options).size,3);const t=m.time;m.step(.06,{x:1,y:0});assert.equal(m.time,t);const id=m.options[0];assert.ok(m.choose(id));assert.equal(m.level,2);assert.equal(m.phase,'playing');assert.equal(m.xp,0)});
@@ -7,24 +7,24 @@ test('level gates use the upcoming level, never elapsed time',()=>{
  const m=new GameModel();
  m.time=1200;m.step(.025,{x:0,y:0});
  assert.equal(m.eligible('flare'),false);
- assert.equal(m.awakened,false);
+ assert.equal(m.eligible('evolve:star'),false);
  m.level=3;assert.equal(m.eligible('flare'),true);
  m.level=7;assert.equal(m.eligible('prism'),true);
 });
 test('five slots still allow leveling and evolution, never a sixth active',()=>{
  const m=new GameModel();
- m.level=21;m.spells={star:5,orbit:2,frost:3,gravity:2,flare:1};
+ m.level=21;m.spells={star:1,sunwheel:1,orbit:2,frost:5,gravity:2,flare:1};
  assert.equal(m.eligible('prism'),false);
  assert.equal(m.eligible('orbit'),true);
  m.grantXP(m.xpNeed);
  assert.ok(!m.options.includes('prism'));
- assert.ok(m.choose('evolve:star'));
- assert.ok(m.evolved.has('star'));
- assert.equal(Object.keys(m.spells).length,5);
+ assert.ok(m.choose('evolve:frost'));
+ assert.ok(m.evolved.has('frost'));
+ assert.equal(m.equipped.length,5);
  assert.equal(m.eligible('star'),false);
  m.spawn('construct',{x:m.player.x+180,y:m.player.y});
  m.step(.01,{x:0,y:0});
- assert.equal(m.bullets.filter(b=>b.spell==='star').length,4);
+ assert.equal(m.bullets.filter(b=>b.spell==='star').length,1);
 });
 test('passive levels are separate, capped and reset with a new run',()=>{
  const m=new GameModel();
@@ -36,7 +36,14 @@ test('passive levels are separate, capped and reset with a new run',()=>{
  assert.equal(m.eligible('vigor'),false);
  assert.deepEqual(new GameModel().passives,{});
 });
-test('awakening unlock and cooldown',()=>{const m=new GameModel();assert.equal(m.awaken(),false);m.level=8;m.spawn('wisp',{x:m.player.x+35,y:m.player.y});assert.ok(m.awaken());assert.ok(m.enemies[0].hp<0);assert.equal(m.awaken(),false)});
+test('normal awards seven distinct ultimates for even stage victories',()=>{
+ const m=new GameModel(1,NORMAL_STAGES);
+ for(let i=1;i<=15;i++){
+   m.bossDefeated=true;m.phase='playing';m.step(.01,{x:0,y:0});
+   assert.equal(new Set(m.learned).size,Math.floor(i/2));
+ }
+ assert.equal(m.phase,'won');
+});
 test('boss kill transfers immediately with XP, timeout loses and final kill wins',()=>{
  const m=new GameModel();
  const idle={x:0,y:0};
@@ -45,7 +52,7 @@ test('boss kill transfers immediately with XP, timeout loses and final kill wins
  assert.ok(m.boss&&m.bossSpawned);
  m.boss.hp=0;m.step(.02,idle);
  assert.equal(m.phase,'playing');assert.equal(m.stageIndex,1);assert.equal(m.stageTime,0);
- assert.ok(m.xp>=50);
+ assert.ok(m.xp>=50);assert.equal(m.ultimateReady,false);
  const n=new GameModel();
  n.time=n.stageTime=DURATION-.01;n.step(.06,idle);
  assert.equal(n.phase,'lost');
