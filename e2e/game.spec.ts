@@ -231,7 +231,7 @@ test('walking enemies, pickups, homing butterflies, permanent garden and chain l
    const api=(window as any).__NOVA_HARNESS__;
    api.spawn('construct',275,-78);api.spawn('wisp',-290,-136);api.spawn('eclipse',360,12);
  });
- await page.waitForFunction(()=>(window as any).__NOVA_HARNESS__.snapshot().enemyFrames.some((v:number)=>v>=8));
+ await page.waitForFunction(()=>(window as any).__NOVA_HARNESS__.snapshot().enemySkins.includes('stage-bosses'));
  const frames=(await snapshot()).enemyFrames;
  await page.waitForFunction(prev=>(window as any).__NOVA_HARNESS__.snapshot().enemyFrames.some((v:number,i:number)=>i<prev.length&&prev[i]!==v),frames);
  await page.locator('#arena').screenshot({path:testInfo.outputPath('walking.png')});

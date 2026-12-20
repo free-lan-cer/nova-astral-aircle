@@ -270,5 +270,27 @@ dialog output{width:3em;text-align:right}
 #ultimate-list button{min-width:54px;min-height:54px;flex-basis:54px;padding:4px;touch-action:none}
 #ultimate-list img{width:36px;height:36px;margin:auto}
 #ultimate-list button small{white-space:nowrap;font-size:9px}
+.spell-growth-short{display:none}
+#ultimate-list button{position:relative;overflow:hidden}
+#ultimate-list button:after{content:"";position:absolute;inset:auto 0 0;height:var(--ultimate-cooldown,0%);background:#06132699;pointer-events:none}
+#ultimate-list button img,#ultimate-list button small{position:relative;z-index:1}
+#ultimate-list button:disabled{opacity:.75}
+@media(max-width:760px),(pointer:coarse){
+ .spell>span,.spell.evolved>span{display:block;position:absolute;bottom:-9px;left:0;right:0;max-width:none;overflow:visible;text-align:center}
+ .spell .spell-name,.spell-growth-full{display:none}.spell-growth-short{display:block;font-size:8px;white-space:nowrap}
+ .spell{height:48px;margin-bottom:0}.spell>span,.spell.evolved>span{bottom:0}
+ .empty-slot{height:36px;align-self:start}
+}
+.evade-button{position:absolute;right:16px;bottom:16px;z-index:3;width:66px;min-height:78px;padding:5px;display:flex;align-items:center;flex-direction:column;gap:1px;border:1px solid #9cebea;border-radius:16px;background:linear-gradient(to top,#07182ddd var(--evade-cooldown,0%),transparent var(--evade-cooldown,0%)),radial-gradient(ellipse at 50% 30%,#275b71,#0a2239);box-shadow:0 3px 15px #0006;touch-action:none;user-select:none;-webkit-user-select:none}
+.evade-button svg{width:36px;height:36px;pointer-events:none}.evade-button span{font-size:11px;color:#e2fcff}.evade-button small{font-size:10px;color:#c1e0e9;font-variant-numeric:tabular-nums}
+.evade-button:disabled{opacity:.72}.evade-button:hover:not(:disabled){transform:none;background-color:#286075}
+#display-status{position:absolute;top:3px;left:50%;transform:translateX(-50%);z-index:3;max-width:90%;padding:5px 8px;border-radius:6px;background:#071a31e8;color:#c4e5e9;font-size:10px;text-align:center;pointer-events:none}
+html:fullscreen,html:fullscreen body{width:100%;height:100%;margin:0;background:#0a1323}
+@media(orientation:landscape) and (max-height:649px){
+ .hud{padding-right:248px;height:46px}.top{height:42px}.top-actions{gap:4px}.top-actions button{font-size:10px;padding:6px 8px}
+ .evade-button{right:max(16px,env(safe-area-inset-right));bottom:12px;width:68px;min-height:76px}
+ .bottom{padding:3px max(10px,env(safe-area-inset-right)) 3px max(10px,env(safe-area-inset-left))}
+ .bottom .traits .eyebrow{font-size:9px}.bottom #ultimate-list{justify-content:flex-end}
+}
 #ultimate-list .active{border-color:#f3ce8d;opacity:1;box-shadow:0 0 10px #f3ce8d60}
 @media(max-width:760px),(pointer:coarse){.bottom{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}#ultimate-list button{flex-basis:48px;min-width:48px;min-height:54px}#ultimate-list img{width:32px;height:32px}}

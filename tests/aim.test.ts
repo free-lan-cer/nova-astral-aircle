@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel, type Vec } from '../src/sim.ts';
-import { SPELLS } from '../src/data.ts';
+import { SPELLS,STAGES,NORMAL_STAGES,HARD_STAGES } from '../src/data.ts';
 
 const directions=[
   {x:1,y:0},{x:1,y:1},{x:0,y:1},{x:-1,y:1},
@@ -125,7 +125,7 @@ test('basic attack continues straight even without enemies while standing still'
   assert.ok(m.bullets.every(b=>b.target===null&&b.vx>0&&b.vy<0&&Math.abs(b.vx+b.vy)<1e-6));
   assert.equal(m.player.facing,7);
 });
-test('repeat evolution unlocks across stages with a five-level gap',()=>{
+test('each star grows through five levels again before the next evolution',()=>{
   const m=new GameModel();
   m.spells.frost=5;
   const evolve=()=>{
@@ -134,11 +134,34 @@ test('repeat evolution unlocks across stages with a five-level gap',()=>{
   };
   evolve();assert.equal(m.evolutionRank('frost'),1);
   assert.equal(m.eligible('evolve:frost'),false);
-  m.stageIndex=2;assert.equal(m.eligible('evolve:frost'),false);
-  m.level+=4;evolve();
+  assert.equal(m.spellStar('frost'),2);assert.equal(m.spells.frost,1);
+  assert.equal(m.eligible('frost'),true);
+  m.stageIndex=5;assert.equal(m.eligible('evolve:frost'),false);
+  m.spells.frost=5;evolve();
   assert.equal(m.evolutionRank('frost'),2);
-  assert.equal(m.spells.frost,5);
+  assert.equal(m.spells.frost,1);assert.equal(m.spellStar('frost'),3);
+  m.spells.frost=5;assert.equal(m.eligible('evolve:frost'),false);
 });
+test('difficulty tiers leave room for three, five and seven stars',()=>{
+ for(const [stages,limit] of [[STAGES,3],[NORMAL_STAGES,5],[HARD_STAGES,7]] as const){
+  const m=new GameModel(12,stages);m.stageIndex=stages.length-1;
+  for(let star=1;star<limit;star++){
+   m.spells.frost=5;m.options=['evolve:frost'];m.phase='upgrade';m.xp=m.xpNeed;
+   assert.ok(m.choose('evolve:frost'));assert.equal(m.spellStar('frost'),star+1);assert.equal(m.spells.frost,1);
+  }
+  m.spells.frost=5;assert.equal(m.eligible('evolve:frost'),false);assert.equal(m.starLimit(),limit);
+ }
+});
+
+test('level reset at evolution preserves actual damage before new level growth',()=>{
+ const hit=(rank:number,level:number)=>{
+  const m=new GameModel();m.spawnTimer=999;m.spells={garden:level};m.evolutionRanks.garden=rank;
+  m.spawn('construct',{x:m.player.x+80,y:m.player.y});m.enemies[0].hp=1000;
+  m.step(.01,{x:0,y:0});return 1000-m.enemies[0].hp;
+ };
+ assert.equal(hit(0,5),hit(1,1));assert.ok(hit(1,2)>hit(1,1));assert.equal(hit(1,5),hit(2,1));
+});
+
 test('evolution grows actual volleys and areas within fixed budgets',()=>{
   for(const rank of [0,1,5,10]){
     for(const id of ['frost','butterfly','sunwheel','prism','gravity','orbit','garden','flare'] as const){

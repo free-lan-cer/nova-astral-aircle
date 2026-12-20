@@ -2,12 +2,15 @@ import { itemKinds,ITEMS,type Buff } from './field.ts';
 import { FieldView } from './fieldView.ts';
 import {RenderView} from './render-view.ts';
 import {strokeArc} from './render-shapes.ts';
+import {setupDisplay} from './display.ts';
+import {SceneryView} from './scenery.ts';
+import {Soundtrack} from './music.ts';
 import { dragControl,KeyboardMovement } from './controls.ts';
 import { home,emblem } from './menu.ts';
 import { ULTIMATES,starterIds,ultimateArt,type UltimateId } from './ultimates.ts';
 import { drawUltimate, trails } from './effects.ts';
 import Phaser from 'phaser';
-import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,NORMAL_STAGES,HARD_STAGES,GROWTH,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
+import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,NORMAL_STAGES,HARD_STAGES,GROWTH,EVASION,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
 import { GameModel,type Enemy,type Cue,type FX } from './sim.ts';
 import {TALISMANS,PROFILE_KEY,readProfile,profileBonuses,growTalisman,awardClearTP,type Difficulty,type TalismanId} from './talismans.ts';
 import {treeMarkup,detailMarkup,bonusMarkup} from './talisman-view.ts';
@@ -21,7 +24,7 @@ root.classList.add('home');
 root.innerHTML=`${home}
 <header class="top">
   <div class="brand"><span class="brand-mark">✦</span>NOVA</div>
-  <div class="top-actions"><button data-settings>설정</button><button id="pause" disabled>일시정지</button></div>
+  <div class="top-actions"><button data-fullscreen aria-pressed="false">가로 전체화면</button><button data-settings>설정</button><button id="pause" disabled>일시정지</button></div>
 </header>
 <main class="shell">
   <div class="hud" aria-live="off">
@@ -48,6 +51,11 @@ root.innerHTML=`${home}
   <div class="arena" id="arena">
     <div id="game"></div>
     <div id="buffs"></div>
+    <div id="display-status" role="status" hidden></div>
+    <button id="evade" class="evade-button" aria-label="별걸음" title="별걸음 · 바라보는 방향으로 순간 이동 · 재사용 6초" disabled>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M4 21h19M1 32h16M7 43h16" fill="none" stroke="#79dce9" stroke-width="3" stroke-linecap="round"/><path d="m42 5 5 18 14 9-14 9-5 18-6-18-15-9 15-9Z" fill="#b8f8ff"/><path d="m42 18 3 10 7 4-7 4-3 10-3-10-7-4 7-4Z" fill="#fff4cf"/></svg>
+      <span>별걸음</span><small id="evade-clock">준비</small>
+    </button>
     <div class="fps" id="fps"></div>
     <div class="notifications" id="notifications" role="status"></div>
     <div class="boss-meter" id="boss-meter" hidden><span id="boss-name"></span><div class="track"><div id="boss-hp"></div></div></div>
@@ -79,7 +87,7 @@ root.innerHTML=`${home}
       <div id="spells" class="spell-row"></div>
     </div>
     <div class="traits">
-      <div class="eyebrow">궁극마법 <span id="soul" title="소울 포인트 · 일반 몬스터 1 / 보스 25">SP 0</span></div>
+      <div class="eyebrow">궁극마법 <span>개별 재사용</span></div>
       <div id="ultimate-list"></div>
     </div>
   </div>
@@ -87,6 +95,7 @@ root.innerHTML=`${home}
 </main>`;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const btn=(id:string)=>el<HTMLButtonElement>(id);
+setupDisplay();
 let model:GameModel|null=null, scene:AstralScene|null=null, started=false;
 let best=0;
 try{
@@ -256,7 +265,9 @@ const volumes:Record<Cue,number>={
 const samples:Partial<Record<Cue,string>>={pickup:'collect'};
 const lastPlayed=new Map<Cue,number>();
 function sound(name:Cue){
-  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):samples[name]??name;
+  const biome=model?.stageIndex??0;
+  const bossCue=[1,7,12,17].includes(biome)?'boss-forest':[2,6,11,13,16,18].includes(biome)?'boss-crystal':'boss';
+  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):name==='boss'?bossCue:samples[name]??name;
   if(!gain.sfx||!scene?.cache.audio.exists(key))return;
   const interval=name==='orbit'?310:name==='collect'?140:name==='explosion'?180:70;
   const now=scene.time.now;
@@ -271,31 +282,11 @@ const music=document.createElement('audio');
 music.preload='none';
 music.id='battle-music';
 root.appendChild(music);
-const tracks=['garden-1','garden-2'];
-let track=-1;
-function playTrack(index:number){
-  if(model&&model.stages!==STAGES&&(model.boss||model.stageIndex>=10))index=2;
-  if(track!==index){
-    track=index;
-    music.src=asset(track===2?'audio/afterglow.wav':'audio/'+tracks[track]+'.mp3');
-  }
-  music.playbackRate=model?.boss?1.08:1;
-  music.volume=gain.bgm*(model?.boss ? .31 : .23);
-  void music.play().catch(()=>{ /* Playback can be interrupted by pause, mute or retry. */ });
-}
+const soundtrack=new Soundtrack(music,asset);
 function updateMusic(){
-  if(!started||!model||model.phase==='lost'||model.phase==='won'){
-    music.pause();track=-1;return;
-  }
-  music.volume=gain.bgm*(model.boss ? .31 : .23);
-  if(!gain.bgm||model.phase==='paused'||document.hidden){music.pause();return}
-  playTrack(track<0?model.stageIndex%tracks.length:track===2?model.stageIndex%2:music.ended?(track+1)%tracks.length:track);
+  const context=started&&model?{stage:model.stageIndex,map:model.stage.map,boss:!!model.boss,phase:model.phase}:null;
+  soundtrack.update(context,gain.bgm,document.hidden);
 }
-music.onended=()=>{
-  if(track>=0&&gain.bgm&&model&&model.phase!=='paused'&&!document.hidden){
-    playTrack((track+1)%tracks.length);
-  }
-};
 function show(id:string,yes:boolean){el(id).hidden=!yes}
 function renderBest(){el('best-score').textContent='최고 격파 기록 · '+best}
 renderBest();
@@ -304,7 +295,7 @@ function start(){
  root.classList.remove('home');
  keyboardMovement.reset();
  runDifficulty=currentDifficulty();victoryId=crypto.randomUUID();runTP=0;
- lastPlayed.clear();track=-1;model=new GameModel(undefined,runDifficulty==='hard'?HARD_STAGES:runDifficulty==='normal'?NORMAL_STAGES:STAGES,profileBonuses(profile));lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
+ lastPlayed.clear();soundtrack.reset();model=new GameModel(undefined,runDifficulty==='hard'?HARD_STAGES:runDifficulty==='normal'?NORMAL_STAGES:STAGES,profileBonuses(profile));lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
 }
 function toTitle(){
  saveProfile();
@@ -315,6 +306,9 @@ function toTitle(){
 function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true);keys.clear()}}
 function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();updateMusic();paintUI(true)}}
 btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;
+const evade=()=>{if(model?.evade())paintUI()};
+btn('evade').onclick=event=>{if((event as PointerEvent).pointerType!=='touch')evade()};
+btn('evade').onpointerdown=event=>{if(event.pointerType==='touch'){event.preventDefault();evade()}};
 btn('next-stage').onclick=()=>{if(model?.advanceStage()){keys.clear();paintUI(true)}};
 const controlKey=(e:KeyboardEvent)=>/^Key[WASD]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
 document.addEventListener('keydown',e=>{
@@ -342,10 +336,10 @@ function renderLoadout(m:GameModel){
     if(!id)return `<div class="empty-slot" aria-label="빈 마법 칸 ${slot+1}"><span>✧</span></div>`;
     const evolved=m.evolved.has(id);
     const info=evolved?SPELLS[id].evolution:SPELLS[id];
-    const rank=m.evolutionRank(id);
-    const label=evolved?('★'.repeat(Math.min(5,rank))+(rank>5?' +'+(rank-5):'')):m.spells[id]===SPELLS[id].max?'진화 가능':'Lv. '+m.spells[id];
+    const star=m.spellStar(id),level=m.spells[id];
+    const label=star+'성 Lv. '+level+' / '+SPELLS[id].max;
     return `<div class="spell ${evolved?'evolved':''}" data-spell="${id}" title="${info.name} · ${info.description} · ${m.growthText(id)}">
-      <div class="spell-tile">${icon(id)}<div class="cooldown-mask"></div><small class="cooldown-label"></small></div><span><span class="spell-name">${info.name}</span><b>${label}</b></span>
+      <div class="spell-tile">${icon(id)}<div class="cooldown-mask"></div><small class="cooldown-label"></small></div><span><span class="spell-name">${info.name}</span><b><span class="spell-growth-full">${label}</span><span class="spell-growth-short">${star}★ L${level}</span></b></span>
     </div>`;
   }).join('');
 
@@ -356,7 +350,7 @@ function choiceInfo(m:GameModel,id:UpgradeId){
     const base=id.slice('evolve:'.length) as Exclude<SpellId,'star'>;
     const spell=SPELLS[base];
     const rank=m.evolutionRank(base);
-    return {icon:base,...spell.evolution,type:spell.name+' 진화 ★'+(rank+1),bonus:m.growthText(base,rank)+' → '+m.growthText(base,rank+1)+(rank?' · 피해 배율 +8%p':' · 피해 +25%')};
+    return {icon:base,...spell.evolution,type:(rank+1)+'성 Lv. 5 → '+(rank+2)+'성 Lv. 1',bonus:m.growthText(base,rank)+' → '+m.growthText(base,rank+1)+' · 위력 유지, 성급별 레벨 성장 재개'};
   }
   if(id in PASSIVES){
     const passive=PASSIVES[id as PassiveId];
@@ -365,8 +359,8 @@ function choiceInfo(m:GameModel,id:UpgradeId){
   }
   const key=id as SpellId;
   const spell=SPELLS[key],level=m.spells[key]??0;
-  const type=level?'마법 강화 · Lv. '+level+' → '+(level+1):'새 마법 · Lv. 1';
-  const bonus=level?'기본 피해의 52% 추가':'기본 피해 '+spell.damage+' · 마법 1칸';
+  const type=level?m.spellStar(key)+'성 강화 · Lv. '+level+' → '+(level+1):'새 마법 · 1성 Lv. 1';
+  const bonus=level?'기본 피해의 25% 추가':'기본 피해 '+spell.damage+' · 마법 1칸';
   return {icon:key,name:spell.name,type,description:spell.description,bonus};
 }
 
@@ -404,6 +398,9 @@ function renderStage(m:GameModel){
 
 function paintUI(force=false){
   const m=model??new GameModel(),p=m.player;
+  btn('evade').disabled=!model||m.phase!=='playing'||m.evadeCooldown>0;
+  btn('evade').style.setProperty('--evade-cooldown',(100*m.evadeCooldown/EVASION.cooldown)+'%');
+  el('evade-clock').textContent=m.evadeCooldown>0?m.evadeCooldown.toFixed(1)+'초':'준비';
   if(force||(m.phase==='won'&&lastPhase!=='won')||lastStage!==m.stageIndex){
     renderStage(m);
     lastStage=m.stageIndex;
@@ -416,11 +413,11 @@ function paintUI(force=false){
     ul.replaceChildren(...m.learned.map(id=>{
       const button=document.createElement('button');
       button.innerHTML=emblem(id);
-      button.title=ULTIMATES[id].name+' · SP '+ULTIMATES[id].cost+' · 클릭 / 터치로 사용';
+      button.title=ULTIMATES[id].name+' · 재사용 '+ULTIMATES[id].cooldown+'초 · 클릭 / 터치로 사용';
       button.setAttribute('aria-label',ULTIMATES[id].name);
-      button.className=(m.ultimateId===id?'selected ':'')+(m.canAwaken(id)?'ready':'');
+      button.className=m.canAwaken(id)?'ready':'';
       button.dataset.ultimate=id;
-      button.insertAdjacentHTML('beforeend',`<small>${ULTIMATES[id].cost}</small>`);
+      button.insertAdjacentHTML('beforeend','<small>준비</small>');
       const cast=()=>{
         if(m.phase!=='playing')return;
         m.ultimateId=id;
@@ -437,10 +434,12 @@ function paintUI(force=false){
   }
   ul.querySelectorAll<HTMLButtonElement>('[data-ultimate]').forEach(button=>{
     const id=button.dataset.ultimate as UltimateId;
-    const active=m.activeUltimate?.id===id;
-    const status=active?'발동 '+Math.ceil(m.activeUltimate!.spec.duration-m.activeUltimate!.age)+'초':m.awakenCooldown>0?m.awakenCooldown.toFixed(1)+'초':'SP '+ULTIMATES[id].cost;
+    const active=m.activeUltimates.find(u=>u.id===id),remaining=m.ultimateCooldown(id);
+    const status=active?'발동 '+Math.ceil(active.spec.duration-active.age)+'초':remaining>0?Math.ceil(remaining)+'초':'준비';
     button.querySelector('small')!.textContent=status;
-    button.classList.toggle('active',active);
+    button.classList.toggle('active',!!active);
+    button.disabled=m.phase!=='playing'||!m.canAwaken(id);
+    button.style.setProperty('--ultimate-cooldown',(100*remaining/ULTIMATES[id].cooldown)+'%');
     button.title=ULTIMATES[id].name+' · '+status+' · 클릭 / 터치로 사용';
   });
   el('level').textContent='LV. '+m.level;
@@ -454,7 +453,6 @@ function paintUI(force=false){
   }
   el('timer').textContent=timeText(m.stageTime);
   el('kills').textContent=String(m.kills);
-  el('soul').textContent='SP '+m.soul;
   for(const tile of Array.from(el('spells').querySelectorAll<HTMLElement>('[data-spell]'))){
     const id=tile.dataset.spell as SpellId;
     const clock=m.attackClock(id);
@@ -522,6 +520,7 @@ class AstralScene extends Phaser.Scene {
   private ground!:Phaser.GameObjects.Image;
   private currentStage=-1;
   private fieldView!:FieldView;
+  private scenery!:SceneryView;
   private dynamic!:Phaser.GameObjects.Graphics;
   private views=new Map<number,Phaser.GameObjects.Image>();
   private shadows=new Map<number,Phaser.GameObjects.Image>();
@@ -544,7 +543,10 @@ class AstralScene extends Phaser.Scene {
       if(file.type==='audio')this.audioFailed=true;
       else this.loadErrors.add(file.key);
     });
-    this.load.spritesheet('walk',asset('enemies/walk.webp'),{frameWidth:192,frameHeight:192});
+    this.load.spritesheet('stage-mobs',asset('enemies/stage-mobs.webp'),{frameWidth:192,frameHeight:192});
+    this.load.spritesheet('stage-bosses',asset('enemies/stage-bosses.webp'),{frameWidth:192,frameHeight:192});
+    this.load.spritesheet('stage-props',asset('scenery/stage-props.webp'),{frameWidth:160,frameHeight:160});
+    this.load.spritesheet('stage-fauna',asset('scenery/stage-fauna.webp'),{frameWidth:96,frameHeight:96});
     for(const key of [...itemKinds,'butterfly'])this.load.image(key,asset('icons/'+key+'.webp'));
     this.load.spritesheet('lyra',asset(LYRA_SHEET.path),{frameWidth:LYRA_SHEET.frameSize,frameHeight:LYRA_SHEET.frameSize});
     this.load.spritesheet('lyra-run',asset(LYRA_RUN.path),{frameWidth:LYRA_RUN.frameSize,frameHeight:LYRA_RUN.frameSize});
@@ -553,7 +555,7 @@ class AstralScene extends Phaser.Scene {
     for(const id of [...starterIds,'seal','slash','shatter']){
       this.load.image('ult-'+id,asset('effects/ult-'+id+'.webp'));
     }
-    const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&!(k in samples)),...starterIds.map(id=>'ult-'+id)];
+    const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&!(k in samples)),...starterIds.map(id=>'ult-'+id),'boss-forest','boss-crystal'];
     for(const name of cues)this.load.audio(name,asset('audio/'+name+'.wav'));
   }
   create(){
@@ -562,6 +564,7 @@ class AstralScene extends Phaser.Scene {
     shadow.generateTexture('enemy-shadow',64,24);shadow.destroy();
     this.ground=this.add.image(0,0,'map0').setOrigin(0).setTint(0xc2d4df);
     this.fieldView=new FieldView(this);
+    this.scenery=new SceneryView(this);
     this.dynamic=this.add.graphics().setDepth(2);
     this.warnings=this.add.graphics().setDepth(5);
     this.hero=this.add.image(W/2,H/2,'lyra',2).setDepth(4).setScale(80/LYRA_SHEET.frameSize);
@@ -595,7 +598,7 @@ class AstralScene extends Phaser.Scene {
     sprite.setVisible(false);shadow.setVisible(false);
     this.enemyPool.push({sprite,shadow});this.views.delete(id);this.shadows.delete(id);
   }
-  resetVisuals(){if(!this.hero)return;for(const id of this.views.keys())this.releaseEnemy(id);this.fieldView.clear();this.dynamic.clear();this.warnings.clear();
+  resetVisuals(){if(!this.hero)return;for(const id of this.views.keys())this.releaseEnemy(id);this.fieldView.clear();this.scenery.clear();this.dynamic.clear();this.warnings.clear();
     for(const v of this.flashes.values()){v.setVisible(false);this.flashPool.push(v)}
     for(const light of this.spellLights)light.setVisible(false);
     this.flashes.clear();this.paintedTime=-1;this.currentStage=-1;this.hero.setVisible(!!model)}
@@ -603,6 +606,7 @@ class AstralScene extends Phaser.Scene {
     if(this.currentStage!==m.stageIndex){
       this.currentStage=m.stageIndex;
       this.ground.setTexture('map'+STAGES.findIndex(s=>s.map===m.stage.map)).setTint(m.stageIndex>=10?m.stage.tint:0xc2d4df).setDisplaySize(m.stage.width,m.stage.height);
+      updateMusic();
     }
     m.viewWidth=this.scale.width;m.viewHeight=this.scale.height;
     this.view.sync(m);
@@ -640,10 +644,9 @@ class AstralScene extends Phaser.Scene {
       const d=f.r*(1-f.life/f.maxLife);
       light(f.x+Math.cos(f.angle)*d,f.y+Math.sin(f.angle)*d,f.color,150,.8);
     }
-    const u=m.activeUltimate;
     // Reserve additional lights for the ultimate, even when projectiles fill the budget.
     limit=glowCount+32;
-    if(u){
+    for(const u of m.activeUltimates){
       const color=parseInt(u.spec.color.slice(1),16);
       const t=u.age,a=Math.min(1,(u.spec.duration-t)*4);
       const pulse=Math.max(0,(u.nextPulse-t)/u.spec.interval);
@@ -876,8 +879,10 @@ class AstralScene extends Phaser.Scene {
       .fillStyle(0x07182c,.85).fillTriangle(55,0,42,-8,42,8)
       .fillStyle(0x9cf2ee,.95).fillTriangle(53,0,44,-5,44,5).restore();
     if(m.evolved.size)g.lineStyle(1,0xffd69c,.42).strokeEllipse(p.x,ground,66,21);
+    if(m.evadeInvulnerability>0)g.lineStyle(2,0xb8f8ff,.9).strokeEllipse(p.x,p.y,67,83);
   }
   get enemyFrames(){return Array.from(this.views.values(),v=>Number(v.frame.name))}
+  get enemySkins(){return Array.from(this.views.values(),v=>v.texture.key)}
   get displayedPose(){
     return {sheet:this.hero.texture.key,frame:Number(this.hero.frame.name),mirrored:this.hero.flipX};
   }
@@ -886,29 +891,30 @@ class AstralScene extends Phaser.Scene {
     const size=boss?142:spider?69:56;
     const phase=e.stride/(boss?76:spider?41:37)+e.id*.37;
     const step=e.moving?Math.floor(phase*4)%4:0;
-    const frame=(boss?8:spider?4:0)+step;
+    const frame=Math.min(19,m.stageIndex)*4+step,texture=boss?'stage-bosses':'stage-mobs';
     let v=this.views.get(e.id);
     if(!this.view.contains(e.x,e.y,size)){
       v?.setVisible(false);this.shadows.get(e.id)?.setVisible(false);return;
     }
     if(!v){
       const pooled=this.enemyPool.pop();
-      v=pooled?.sprite??this.add.image(0,0,'walk').setDepth(3);
-      v.setFrame(frame).setDisplaySize(size,size);
+      v=pooled?.sprite??this.add.image(0,0,texture).setDepth(3);
+      v.setTexture(texture,frame).setDisplaySize(size,size);
       this.shadows.set(e.id,pooled?.shadow??this.add.image(0,0,'enemy-shadow').setDepth(1.5).setAlpha(.48));
       this.views.set(e.id,v);
     }
-    if(Number(v.frame.name)!==frame)v.setFrame(frame);
+    if(v.texture.key!==texture)v.setTexture(texture,frame);
+    else if(Number(v.frame.name)!==frame)v.setFrame(frame);
     const lift=e.moving?Math.sin(phase*Math.PI*2)**2:0;
     const ground=e.y+size*(.37-lift*.019);
     this.shadows.get(e.id)!.setVisible(true).setPosition(e.x,ground).setDisplaySize(size*(.74-.11*lift),size*.22);
     v.setVisible(true).setPosition(e.x,e.y-size*(.05+lift*.041)).setFlipX(e.left)
-      .setTint(e.stun>0?0x73f5ff:e.slow>0?0xa2cdff:e.kind==='runner'?0xff794a:m.stage.tint);
+      .setTint(e.stun>0?0x73f5ff:e.slow>0?0xa2cdff:e.kind==='runner'?0xffb18c:e.kind==='construct'?0xd5e0ff:0xffffff);
     if(e.kind==='eclipse'||e.hp<e.maxHp){this.dynamic.fillStyle(0x091326,.8);this.dynamic.fillRoundedRect(e.x-size*.36,e.y-size*.45,size*.72,5,2);this.dynamic.fillStyle(e.kind==='eclipse'?0xff718d:0x80cfb0);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72*e.hp/e.maxHp,4)}
   }
   update(_now:number,delta:number){
     if(!model||!started){this.game.loop.sleep();return}const m=model;
-    const prevPulse=m.activeUltimate?.nextPulse;
+    const prevPulses=m.activeUltimates.map(u=>[u,u.nextPulse] as const);
     // Sub-step large frames; background tab is paused by visibility handlers.
     if(m.phase==='playing'){
       const dx=Number(pressed('d','arrowright'))-Number(pressed('a','arrowleft')),dy=Number(pressed('s','arrowdown'))-Number(pressed('w','arrowup'));
@@ -917,8 +923,9 @@ class AstralScene extends Phaser.Scene {
     if(m.phase!=='playing'&&this.paintedTime===m.time&&this.paintedPhase===m.phase){this.game.loop.sleep();return}
     this.paintedTime=m.time;this.paintedPhase=m.phase;
     this.syncStage(m);
+    this.scenery.draw(m,this.view);
     this.dynamic.clear();const g=this.dynamic,p=m.player;
-    if(m.activeUltimate)drawUltimate(g,m.activeUltimate);
+    for(const u of m.activeUltimates)drawUltimate(g,u);
     this.fieldView.draw(m,g,this.view);
     this.drawHero(m);
     const ids=new Set(m.enemies.map(e=>e.id));for(const id of this.views.keys())if(!ids.has(id))this.releaseEnemy(id);
@@ -950,8 +957,7 @@ class AstralScene extends Phaser.Scene {
       this.inBossFight=!!m.boss;
       updateMusic();
     }
-    const ult=m.activeUltimate;
-    if(ult&&prevPulse!==ult.nextPulse&&ult.strikes.length)sound(ult.id==='meteor'?'flare':'prism');
+    for(const [ult,prevPulse] of prevPulses)if(prevPulse!==ult.nextPulse&&ult.strikes.length)sound(ult.id==='meteor'?'flare':'prism');
     for(const cue of new Set(m.sounds))sound(cue);
     m.sounds.length=0;
     this.uiTick+=delta;if(this.uiTick>=80||lastPhase!==m.phase){this.uiTick=0;paintUI();el('fps').textContent=Math.round(this.game.loop.actualFps)+' FPS'}
@@ -963,13 +969,14 @@ new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor
 if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1'){
   const api={
     snapshot:()=>model?{
-      time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,bonuses:model.bonuses,
+      time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,bonuses:model.bonuses,evadeCooldown:model.evadeCooldown,evadeInvulnerability:model.evadeInvulnerability,
       phase:model.phase,learned:[...model.learned],bossKills:model.bossKills,tp:profile.tp,xpNeed:model.xpNeed,level:model.level,spells:{...model.spells},passives:{...model.passives},
       evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss,
       playingAudio:scene?.sound.getAllPlaying().map(s=>s.key),
-      ultimate:model.activeUltimate?.id,cooldown:model.awakenCooldown,soul:model.soul,bossDefeated:model.bossDefeated,viewport:[model.viewWidth,model.viewHeight],
+      ultimate:model.activeUltimate?.id,ultimates:model.activeUltimates.map(u=>u.id),cooldown:model.awakenCooldown,ultimateCooldowns:{...model.ultimateCooldowns},bossDefeated:model.bossDefeated,viewport:[model.viewWidth,model.viewHeight],
       items:model.field.items,buffs:model.field.buffs,gardens:model.gardens.length,
       enemyFrames:scene?.enemyFrames,
+      enemySkins:scene?.enemySkins,
       pose:scene?.displayedPose,shots:model.bullets.map(({spell,vx,vy})=>({spell,vx,vy}))
     }:null,
     dropFixture:()=>{if(model)model.field.drop({x:model.player.x,y:model.player.y-120},(()=>{let i=0;return ()=>i++===0?0:.34})())},
@@ -985,7 +992,7 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
       model.boss.hp=0;model.step(.02,{x:0,y:0});paintUI(true);
     },
     advanceStage:()=>{model?.advanceStage();paintUI(true)},
-    grantSoul:(amount:number)=>{if(model)model.soul+=amount;paintUI(true)},
+    grantSoul:(_amount:number)=>paintUI(true), // Older local fixtures; casting now costs no points.
     spawn:(kind:'wisp'|'construct'|'eclipse',dx?:number,dy?:number)=>{
       if(model)model.spawn(kind,dx===undefined?undefined:{x:model.player.x+dx,y:model.player.y+(dy??0)});
     },

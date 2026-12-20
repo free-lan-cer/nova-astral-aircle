@@ -24,11 +24,11 @@ test('full HP consumes potion and crystal grants eight XP',()=>{
  const m=sandbox();take(m,'potion');take(m,'nova');
  assert.equal(m.field.items.length,0);assert.equal(m.xp,8);assert.equal(m.phase,'playing');
 });
-test('regular and golden crystals scale with the stage and kills award soul points',()=>{
+test('regular and golden crystals scale with the stage and kills remain cumulative',()=>{
  const m=sandbox();m.stageIndex=5;
  m.spawn('wisp',{x:m.player.x+200,y:m.player.y});m.enemies[0].hp=0;
  m.step(.025,idle);
- assert.equal(m.soul,1);assert.equal(m.gems[0].value,8);
+ assert.equal(m.kills,1);assert.equal(m.gems[0].value,8);
  take(m,'nova');assert.equal(m.xp,17);
 });
 test('thunder hits only enemies in its radius, stuns mobs and slows bosses',()=>{
@@ -146,4 +146,29 @@ test('chain evolution extends the actual chain and waits for a target without sp
   m.step(.025,idle);
   assert.equal(m.fx.filter(f=>f.kind==='chain').length,6);
   assert.equal(m.enemies.filter(e=>e.hp<1000).length,6);
+});
+
+test('chain branches back from a dead end and catches a boss before nearby mobs',()=>{
+ const m=sandbox(),{x,y}=m.player;m.spells.chain=1;
+ for(const [dx,dy] of [[100,0],[320,0],[100,220]]){
+  m.spawn('construct',{x:x+dx,y:y+dy});m.enemies.at(-1)!.hp=1000;
+ }
+ m.step(.025,idle);
+ assert.ok(m.enemies.every(e=>e.hp<1000));
+ const branches=m.fx.filter(f=>f.kind==='chain');
+ assert.equal(branches.length,3);assert.equal(branches[2].x,x+100);
+ const boss=sandbox();boss.spells.chain=1;
+ boss.spawn('construct',{x:boss.player.x+50,y:boss.player.y});
+ boss.spawn('eclipse',{x:boss.player.x+460,y:boss.player.y});
+ const b=boss.boss!;boss.step(.025,idle);
+ assert.ok(b.hp<b.maxHp);
+ assert.ok(boss.fx.find(f=>f.kind==='chain')!.r>400);
+});
+test('chain waits for a visible target in a narrow portrait viewport',()=>{
+ const m=sandbox();m.viewWidth=240;m.viewHeight=700;m.spells.chain=1;
+ m.spawn('construct',{x:m.player.x+300,y:m.player.y});
+ m.step(.025,idle);assert.equal(m.attackClock('chain').remaining,0);
+ assert.equal(m.fx.filter(f=>f.kind==='chain').length,0);
+ m.spawn('construct',{x:m.player.x+110,y:m.player.y});
+ m.step(.025,idle);assert.ok(m.attackClock('chain').remaining>0);
 });

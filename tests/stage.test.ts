@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/sim.ts';
-import { W,H,STAGES,SPELLS,type SpellId } from '../src/data.ts';
+import { W,H,STAGES,NORMAL_STAGES,HARD_STAGES,SPELLS,type SpellId } from '../src/data.ts';
 
 const idle={x:0,y:0};
 test('easy spawns thirty percent faster than the same stage data in another mode',()=>{
@@ -204,13 +204,24 @@ test('ten three-minute encounters have progressively denser waves and stronger b
  for(const [i,s] of STAGES.entries()){
    assert.equal(s.duration,180);
    assert.equal(s.bossAt,120);assert.ok(s.wavesEnd<=180);
-   assert.ok(s.bossHp>([1550,3400,5100,6900,9400][i]??STAGES[i-1].bossHp));
+   assert.ok(s.bossHp>=1900);
+   if(i>0){assert.ok(s.bossHp>STAGES[i-1].bossHp);assert.ok(s.bossHp/STAGES[i-1].bossHp<1.65)}
    assert.equal(s.waves.at(-1)?.at,s.bossAt);
    for(const wave of s.waves){
      assert.ok(wave.interval>0&&wave.count>0);
    }
    if(i>0)assert.ok(s.waves[0].count/s.waves[0].interval>STAGES[i-1].waves[0].count/STAGES[i-1].waves[0].interval);
  }
+});
+
+test('all campaign boss curves increase smoothly, including difficulty extensions',()=>{
+ for(const campaign of [STAGES,NORMAL_STAGES,HARD_STAGES]){
+  for(let i=1;i<campaign.length;i++){
+   assert.ok(campaign[i].bossHp>campaign[i-1].bossHp);
+   assert.ok(campaign[i].bossHp/campaign[i-1].bossHp<1.65);
+  }
+ }
+ assert.ok(STAGES[1].health/STAGES[0].health<1.35);
 });
 test('each attack and awakening queues its own cue, including contact with the orbit',()=>{
  for(const id of ['star','frost','orbit','gravity','prism','flare','sunwheel'] as const){
@@ -221,7 +232,7 @@ test('each attack and awakening queues its own cue, including contact with the o
    assert.ok(m.fx.some(f=>f.spell===id),id+' impact');
  }
  const m=new GameModel();
- m.learned.push(m.ultimateId);m.soul=300;m.awaken();
+ m.learned.push(m.ultimateId);m.awaken();
  assert.ok(m.sounds.includes('awaken'));
  assert.ok(m.fx.some(f=>f.spell==='awaken'));
 });

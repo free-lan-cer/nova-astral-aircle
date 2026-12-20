@@ -1,7 +1,7 @@
 import { Field, ITEMS, bombRadius } from './field.ts';
 import { Ultimate, ultimateIds, ULTIMATES, type UltimateId } from './ultimates.ts';
 import {noBonuses,type GlobalBonuses} from './talismans.ts';
-import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,ENEMIES,SPELLS,W,H,gemValue,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
+import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,EVASION,ENEMIES,SPELLS,W,H,gemValue,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
 export interface Vec {x:number;y:number}
 export interface MovementInput extends Vec {facing?:number}
 export interface Enemy extends Vec {id:number;kind:EnemyKind;hp:number;maxHp:number;slow:number;stun:number;bladeDelay:number;stride:number;moving:boolean;left:boolean}
@@ -36,11 +36,11 @@ export class GameModel {
   player={x:0,y:0,hp:100,maxHp:100,speed:190,hitCooldown:0,facing:2,steering:false,runDistance:0};
   readonly stages:readonly [Stage,...Stage[]];
   stageIndex=0; stageTime=0;
-  time=0; level=1; xp=0; kills=0; bossKills=0; soul=0; phase:Phase='playing';
+  time=0; level=1; xp=0; kills=0; bossKills=0; phase:Phase='playing';
+  evadeCooldown=0;evadeInvulnerability=0;
   spells:Partial<Record<SpellId,number>>={star:1};
   evolved=new Set<SpellId>();
   evolutionRanks:Partial<Record<SpellId,number>>={};
-  evolutionLevel:Partial<Record<SpellId,number>>={};
   evolutionRank(id:SpellId){return this.evolutionRanks[id]??(this.evolved.has(id)?1:0)}
   spellGrowth(id:SpellId,rank=this.evolutionRank(id)){
     rank=clamp(rank,0,10);
@@ -59,7 +59,9 @@ export class GameModel {
     if(g.radius)return '반경 '+g.radius+' · 사거리 '+Math.round(g.range);
     return g.count+'개 · 사거리 '+Math.round(g.range);
   }
-  evolutionLimit(){return Math.min(10,1+Math.floor(this.stageIndex/2))}
+  starLimit(){return this.stages.length<=10?3:this.stages.length<=15?5:7}
+  spellStar(id:SpellId){return 1+this.evolutionRank(id)}
+  evolutionLimit(){return Math.min(this.starLimit()-1,1+Math.floor(this.stageIndex/(this.starLimit()===3?5:this.starLimit()===5?4:3)))}
   attackClock(id:SpellId){
     const duration=this.cooldown(id);
     return {remaining:Math.max(0,this.spellTimers[id]??0),duration};
@@ -71,7 +73,7 @@ export class GameModel {
   field:Field;
   gardens:Garden[]=[];
   options:UpgradeId[]=[]; notices:string[]=[]; sounds:Cue[]=[];
-  bossSpawned=false; bossDefeated=false; awakenCooldown=0; bossPulse=4;
+  bossSpawned=false; bossDefeated=false; bossPulse=4;
   spawnTimer=.2; private nextId=1; private rngState:number;
   private nextChoiceAt=0;
   private spellTimers:Partial<Record<SpellId,number>>={};
@@ -93,7 +95,11 @@ export class GameModel {
   viewWidth=W;viewHeight=H;
   ultimateId:UltimateId='void';
   learned:UltimateId[]=[];
-  activeUltimate?:Ultimate;
+  activeUltimates:Ultimate[]=[];
+  ultimateCooldowns:Partial<Record<UltimateId,number>>={};
+  get activeUltimate(){return this.activeUltimates.at(-1)}
+  ultimateCooldown(id:UltimateId){return this.ultimateCooldowns[id]??0}
+  get awakenCooldown(){return this.ultimateCooldown(this.ultimateId)}
   get equipped(){return (Object.keys(this.spells) as SpellId[]).filter(id=>id!=='star')}
   get camera(){
     const {viewWidth:W,viewHeight:H}=this;
@@ -117,7 +123,8 @@ export class GameModel {
     this.gardens=[];
     this.centerPlayer();
     this.player.hitCooldown=0;
-    this.warningZones=[];this.activeUltimate=undefined;
+    this.evadeCooldown=this.evadeInvulnerability=0;
+    this.warningZones=[];this.activeUltimates=[];
     this.heal(this.player.maxHp);
     this.enemies=[];this.bullets=[];this.gems=[];this.fx=[];
     this.bossSpawned=this.bossDefeated=false;
@@ -148,7 +155,7 @@ export class GameModel {
       this.enemies.pop();
     }
     const p=pos??this.spawnPoint(),base=ENEMIES[kind];
-    const hp=kind==='eclipse'?Math.round(this.stage.bossHp*.95):Math.round(base.hp*this.stage.health*(1+this.stageTime/380));
+    const hp=kind==='eclipse'?this.stage.bossHp:Math.round(base.hp*this.stage.health*(1+this.stageTime/380));
     this.enemies.push({id:this.nextId++,kind,x:p.x,y:p.y,hp,maxHp:hp,slow:0,stun:0,bladeDelay:0,stride:0,moving:false,left:p.x>this.player.x});
   }
   private spawnPoint():Vec{
@@ -187,8 +194,7 @@ export class GameModel {
     if(id==='star'||id==='evolve:star')return false;
     if(id.startsWith('evolve:')){
       const key=id.slice(7) as SpellId;
-      return this.spells[key]===SPELLS[key].max&&this.evolutionRank(key)<this.evolutionLimit()&&
-        this.level+1>=(this.evolutionLevel[key]??-5)+5;
+      return this.spells[key]===SPELLS[key].max&&this.evolutionRank(key)<this.evolutionLimit();
     }
     if(id in PASSIVES){
       const key=id as PassiveId;
@@ -226,9 +232,9 @@ export class GameModel {
     if(id.startsWith('evolve:')){
       const spell=id.slice(7) as SpellId;
       this.evolutionRanks[spell]=this.evolutionRank(spell)+1;
-      this.evolutionLevel[spell]=this.level;
+      this.spells[spell]=1;
       this.evolved.add(spell);
-      this.notice(SPELLS[spell as Exclude<SpellId,'star'>].evolution.name+' 진화!');
+      this.notice(SPELLS[spell as Exclude<SpellId,'star'>].evolution.name+' · '+this.spellStar(spell)+'성 Lv. 1');
       this.pushFX(this.player.x,this.player.y,155,0xffdfa0,.75,'burst');
     }else if(id in PASSIVES){
       const key=id as PassiveId;
@@ -277,31 +283,43 @@ export class GameModel {
     this.player.hp=Math.min(this.player.maxHp,this.player.hp+amount);
   }
   private hurt(amount:number){
-    if(this.player.hitCooldown>0||this.field.buffs.ward>0)return;
-    if(this.activeUltimate?.id==='bastion')amount=Math.ceil(amount*.18);
-    if(this.activeUltimate?.id==='sun')amount=Math.ceil(amount*.3);
+    if(this.player.hitCooldown>0||this.evadeInvulnerability>0||this.field.buffs.ward>0)return;
+    if(this.activeUltimates.some(u=>u.id==='bastion'))amount=Math.ceil(amount*.18);
+    else if(this.activeUltimates.some(u=>u.id==='sun'))amount=Math.ceil(amount*.3);
     this.player.hp-=Math.max(1,amount-(this.passives.armor??0));
     this.player.hitCooldown=.78;
     this.sounds.push('hit');
   }
   private damage(id:SpellId,level:number){
-    return SPELLS[id].damage*(1+this.bonuses.attack)*(this.field.buffs.fury>0?1.5:1)*(1+(level-1)*.52)*(1+(this.passives.power??0)*.1)*(this.evolutionRank(id)>0?1.25+.08*(this.evolutionRank(id)-1):1);
+    return SPELLS[id].damage*(1+this.bonuses.attack)*(this.field.buffs.fury>0?1.5:1)*(1+this.evolutionRank(id)+(level-1)*.25)*(1+(this.passives.power??0)*.1);
   }
   private cooldown(id:SpellId){
     return SPELLS[id].cooldown*(1-(this.passives.focus??0)*.06)*(1-this.bonuses.cooldown);
   }
   togglePause(){if(this.phase==='playing')this.phase='paused';else if(this.phase==='paused')this.phase='playing'}
+  evade(){
+    if(this.phase!=='playing'||this.evadeCooldown>0)return false;
+    const p=this.player,angle=this.facingAngle,from={x:p.x,y:p.y};
+    p.x=clamp(p.x+Math.cos(angle)*EVASION.distance,35,this.stage.width-35);
+    p.y=clamp(p.y+Math.sin(angle)*EVASION.distance,35,this.stage.height-35);
+    if(length(p.x-from.x,p.y-from.y)<1)return false;
+    this.evadeCooldown=EVASION.cooldown;this.evadeInvulnerability=EVASION.invulnerability;
+    p.runDistance=0;
+    this.pushFX(from.x,from.y,34,0x9eefff,.3,'ring');
+    for(let i=1;i<=3;i++)this.pushFX(from.x+(p.x-from.x)*i/4,from.y+(p.y-from.y)*i/4,14,0xc4faff,.25,'spark',angle);
+    this.pushFX(p.x,p.y,42,0xd4fcff,.32,'burst');
+    this.sounds.push('ult-slice');return true;
+  }
   get ultimateUnlocked(){return this.learned.includes(this.ultimateId)}
-  canAwaken(id:UltimateId){return this.learned.includes(id)&&this.awakenCooldown<=0&&!this.activeUltimate&&this.soul>=ULTIMATES[id].cost}
+  canAwaken(id:UltimateId){return this.learned.includes(id)&&this.ultimateCooldown(id)<=0&&!this.activeUltimates.some(u=>u.id===id)}
   get ultimateReady(){return this.canAwaken(this.ultimateId)}
   awaken(){
     if(this.phase!=='playing'||!this.ultimateReady)return false;
     const p=this.player;
     const u=new Ultimate(this.ultimateId,p,this.nearest(p.x,p.y));
     u.damageBonus=this.bonuses.ultimate;
-    this.activeUltimate=u;
-    this.soul-=u.spec.cost;
-    this.awakenCooldown=u.spec.cooldown;
+    this.activeUltimates.push(u);
+    this.ultimateCooldowns[u.id]=u.spec.cooldown;
     this.pushFX(p.x,p.y,108,parseInt(u.spec.color.slice(1),16),.48,'burst',0,0,'awaken');
     this.advanceUltimate(u,0);
     this.sounds.push('awaken');return true;
@@ -426,18 +444,31 @@ export class GameModel {
   private chainLightning(level:number){
     const growth=this.spellGrowth('chain');
     const hit=new Set<number>();
-    let from:Vec=this.player;
+    const sources:Vec[]=[this.player],camera=this.camera;
+    const visible=(e:Enemy)=>e.x+ENEMIES[e.kind].radius>=camera.x&&e.x-ENEMIES[e.kind].radius<=camera.x+this.viewWidth&&e.y+ENEMIES[e.kind].radius>=camera.y&&e.y-ENEMIES[e.kind].radius<=camera.y+this.viewHeight;
     for(let jump=0;jump<growth.count;jump++){
       const reach=jump===0?growth.range:SPELLS.chain.jumpRange*(1+this.evolutionRank('chain')*.025)*(1+this.bonuses.area);
-      const target=this.nearest(from.x,from.y,[...hit]);
-      if(!target||length(target.x-from.x,target.y-from.y)>reach)break;
+      let target:Enemy|undefined,from=sources.at(-1)!;
+      // Resume from an earlier struck enemy if the newest branch is isolated.
+      for(let i=sources.length-1;i>=(jump===0?0:1);i--){
+        from=sources[i];let best=Infinity;
+        for(const e of this.enemies){
+          if(e.hp<=0||hit.has(e.id)||(jump===0&&!visible(e)))continue;
+          const d=sq(e.x-from.x,e.y-from.y);
+          if(d>(reach+ENEMIES[e.kind].radius)**2)continue;
+          if(jump===0&&e.kind==='eclipse'){target=e;break}
+          if(d<best){best=d;target=e}
+        }
+        if(target)break;
+      }
+      if(!target)break;
       hit.add(target.id);
       const distance=length(target.x-from.x,target.y-from.y);
       this.pushFX(from.x,from.y,distance,SPELLS.chain.color,.32,'chain',Math.atan2(target.y-from.y,target.x-from.x),jump, 'chain');
       target.hp-=this.damage('chain',level);
       target.slow=Math.max(target.slow,.65);
       this.impact(target,'chain',0);
-      from=target;
+      sources.push(target);
     }
     if(!hit.size)return false;
     this.sounds.push('chain');return true;
@@ -492,7 +523,7 @@ export class GameModel {
         continue;
       }
       b.hit.add(e.id);
-      e.hp-=b.damage;
+      e.hp-=b.damage*(b.spell==='blade'&&e.kind==='eclipse'?.65:1);
       if(b.spell==='frost')e.slow=Math.max(e.slow,this.evolved.has('frost')?3:1.8);
       if(b.spell==='blade')this.pushFX(e.x,e.y,51,0xffe4a8,.27,'spark',Math.atan2(b.vy,b.vx),0,'blade');
       else this.impact(e,b.spell,Math.atan2(b.vy,b.vx));
@@ -592,7 +623,7 @@ export class GameModel {
       this.sounds.push('boss-warn');
     }
     if(this.bossPulse<=0){
-      this.bossPulse=Math.max(2.9,4.8-this.stageIndex*.22)-(boss.hp<boss.maxHp*.4?.35:0);
+      this.bossPulse=Math.max(3.3,5.4-this.stageIndex*.16)-(boss.hp<boss.maxHp*.4?.25:0);
       for(const z of this.warningZones){
         this.pushFX(z.x,z.y,z.r,0xff718d,.6,'burst',0,0,'boss');
         if(sq(this.player.x-z.x,this.player.y-z.y)<z.r*z.r)this.hurt(22+this.stageIndex*2);
@@ -604,6 +635,8 @@ export class GameModel {
   step(dt:number,input:MovementInput){
     if(this.phase!=='playing')return;
     dt=clamp(dt,0,.06);this.time+=dt;this.stageTime+=dt;
+    this.evadeCooldown=Math.max(0,this.evadeCooldown-dt);
+    this.evadeInvulnerability=Math.max(0,this.evadeInvulnerability-dt);
     const p=this.player;
     this.field.tick(dt);
     const speed=p.speed*(this.field.buffs.boots>0?1.35:1);
@@ -615,18 +648,19 @@ export class GameModel {
     if(dt>0)p.runDistance=distance>0?p.runDistance+distance:0;
     p.steering=input.x!==0||input.y!==0;
     if(p.steering)p.facing=input.facing??facingIndex(Math.atan2(input.y,input.x));
-    p.hitCooldown=Math.max(0,p.hitCooldown-dt);this.awakenCooldown=Math.max(0,this.awakenCooldown-dt);
+    p.hitCooldown=Math.max(0,p.hitCooldown-dt);
+    for(const id of Object.keys(this.ultimateCooldowns) as UltimateId[])this.ultimateCooldowns[id]=Math.max(0,this.ultimateCooldown(id)-dt);
     if(this.passives.regen){
       this.regenTimer+=dt;
       if(this.regenTimer>=5){this.regenTimer-=5;this.heal(this.passives.regen)}
     }
     this.collectItems();
     this.reinforce(dt);
-    const u=this.activeUltimate;
-    if(u&&this.advanceUltimate(u,dt)){
+    this.activeUltimates=this.activeUltimates.filter(u=>{
+      if(!this.advanceUltimate(u,dt))return true;
       if(u.id==='ice')this.pushFX(p.x,p.y,u.spec.radius,0x94faff,.52,'burst',0,0,'frost');
-      this.activeUltimate=undefined;
-    }
+      return false;
+    });
     this.spin(dt);
     for(const id of Object.keys(this.spells) as SpellId[]){
       if(id==='orbit'||id==='garden')continue;
@@ -657,7 +691,7 @@ export class GameModel {
     let obtained=0;
     for(const e of this.enemies)if(e.hp<=0){
       if(e.kind!=='eclipse')this.field.drop(e,()=>this.random(),this.stageIndex);
-      this.kills++;this.soul+=e.kind==='eclipse'?25:1;
+      this.kills++;
       if(e.kind==='eclipse'){this.bossKills++;this.bossDefeated=true;this.bossSpawned=true;this.fx=this.fx.filter(f=>f.kind!=='warn');this.notice(this.stage.bossName+' 격파! · 추가 파밍 가능')}
       const value=gemValue(ENEMIES[e.kind].xp,this.stageIndex);
       if(e.kind!=='eclipse'&&this.gems.length<250)this.gems.push({id:this.nextId++,x:e.x,y:e.y,value});

@@ -67,11 +67,11 @@ test('boss kill enables optional farming, timeout loses and final kill wins',()=
  m.step(.06,idle);
  assert.ok(m.boss&&m.bossSpawned);
  m.boss.hp=0;m.step(.02,idle);
- assert.equal(m.stageIndex,0);assert.ok(m.bossDefeated);assert.equal(m.soul,25);
+ assert.equal(m.stageIndex,0);assert.ok(m.bossDefeated);assert.equal(m.bossKills,1);
  if(m.options.length)assert.ok(m.choose(m.options[0]));
  assert.ok(m.advanceStage());
  assert.equal(m.phase,'playing');assert.equal(m.stageIndex,1);assert.equal(m.stageTime,0);
- assert.ok(m.xp>=30);assert.equal(m.ultimateReady,false);assert.equal(m.soul,25);
+ assert.ok(m.xp>=30);assert.equal(m.ultimateReady,false);
  const n=new GameModel();
  n.time=n.stageTime=DURATION-.01;n.step(.06,idle);
  assert.equal(n.phase,'lost');

@@ -43,8 +43,8 @@ test('growth scales actual combat damage, area, cooldown and ultimate power',()=
   assert.equal(m.enemies[0].hp,1000-SPELLS.garden.damage*1.006);
   assert.equal(m.gardens[0].radius,SPELLS.garden.radius*1.008);
   assert.equal(m.attackClock('star').duration,SPELLS.star.cooldown*.994);
-  m.learned=['meteor'];m.ultimateId='meteor';m.soul=500;m.enemies=[];
+  m.learned=['meteor'];m.ultimateId='meteor';m.enemies=[];
   m.spawn('eclipse',{x:m.player.x+200,y:m.player.y});
   const before=m.boss!.hp;assert.ok(m.awaken());
-  assert.ok(Math.abs(before-m.boss!.hp-109*1.01)<1e-8);
+  assert.ok(Math.abs(before-m.boss!.hp-109*1.01*.65)<1e-8);
 });

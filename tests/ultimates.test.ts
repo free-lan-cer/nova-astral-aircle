@@ -7,23 +7,24 @@ const idle={x:0,y:0};
 function game(id:UltimateId){
   const m=new GameModel();
   m.learned.push(id);
-  m.soul=ULTIMATES[id].cost*2;
   m.ultimateId=id;m.spells={};m.spawnTimer=100;
   return m;
 }
-test('soul cost is checked for each learned spell and cannot be overspent',()=>{
- const m=game('meteor');m.soul=ULTIMATES.meteor.cost-1;
- assert.equal(m.awaken(),false);assert.equal(m.soul,ULTIMATES.meteor.cost-1);
+test('learned ultimates cost no points, overlap and keep independent cooldowns',()=>{
+ const m=game('meteor');assert.ok(m.awaken());
+ assert.equal(m.canAwaken('meteor'),false);assert.equal(m.canAwaken('storm'),false);
  m.learned.push('storm');assert.ok(m.canAwaken('storm'));
  m.ultimateId='storm';assert.ok(m.awaken());
- assert.equal(m.soul,ULTIMATES.meteor.cost-1-ULTIMATES.storm.cost);
+ assert.deepEqual(m.activeUltimates.map(u=>u.id),['meteor','storm']);
+ assert.equal(m.ultimateCooldown('meteor'),42);assert.equal(m.ultimateCooldown('storm'),28);
  assert.equal(m.canAwaken('storm'),false);
+ m.step(.05,idle);
+ assert.equal(m.ultimateCooldown('meteor'),41.95);assert.equal(m.ultimateCooldown('storm'),27.95);
 });
 for(const id of ultimateIds)test(id+' runs on combat time, respects cooldown and can be reused',()=>{
   const m=game(id),u=ULTIMATES[id];
   assert.ok(m.awaken());
-  assert.equal(u.cooldown,u.duration+1);
-  assert.equal(m.soul,u.cost);
+  assert.ok(u.cooldown>=28&&u.cooldown>u.duration);
   m.togglePause();m.step(.05,idle);
   assert.equal(m.activeUltimate?.age,0);
   assert.equal(m.awakenCooldown,u.cooldown);
@@ -33,7 +34,12 @@ for(const id of ultimateIds)test(id+' runs on combat time, respects cooldown and
   assert.equal(m.awaken(),false);
   for(let i=0;i<(u.cooldown-u.duration)*20+1;i++)m.step(.05,idle);
   assert.ok(m.awaken());
-  assert.equal(m.soul,0);
+});
+
+test('overlapping defensive ultimates use the strongest reduction, not multiplied immunity',()=>{
+ const m=game('sun');m.learned.push('bastion');m.awaken();m.ultimateId='bastion';m.awaken();
+ m.spawn('construct',{x:m.player.x+5,y:m.player.y});m.enemies[0].hp=100000;
+ m.step(.05,idle);assert.equal(m.player.hp,97);
 });
 test('black hole pulls regular enemies, respects boss position and expires on stage change',()=>{
   const m=game('void'),{x,y}=m.player;
