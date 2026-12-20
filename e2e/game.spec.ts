@@ -246,7 +246,7 @@ test('walking enemies, pickups, homing butterflies, permanent garden and chain l
      if(api.snapshot().phase==='playing')api.grantXP(api.snapshot().xpNeed);
      const {options,spells}=api.snapshot();
      const pick=['garden','butterfly','chain'].find(k=>options.includes(k)&&!spells[k])??
-       options.find((k:string)=>['vigor','regen','armor','magnet','focus','power','haste','wisdom'].includes(k))??options[0];
+       options.find((k:string)=>['vigor','regen','armor','magnet','power','haste','wisdom'].includes(k))??options[0];
      api.choose(pick);
      if(api.snapshot().spells.garden&&api.snapshot().spells.butterfly&&api.snapshot().spells.chain)break;
    }

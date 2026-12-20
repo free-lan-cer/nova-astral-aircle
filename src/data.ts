@@ -176,7 +176,6 @@ export const PASSIVES={
  vigor:{name:'별빛 갑옷',description:'최대 체력과 현재 체력이 20 늘어납니다.',max:5,icon:'vigor'},
  haste:{name:'바람걸음',description:'이동 속도가 22 늘어납니다.',max:5,icon:'haste'},
  power:{name:'별의 힘',description:'모든 기본마법의 피해가 10% 늘어납니다.',max:5,icon:'power'},
- focus:{name:'빠른 주문',description:'기본마법의 재사용 대기 시간이 6% 줄어듭니다.',max:5,icon:'focus'},
  magnet:{name:'별빛 자석',description:'결정을 끌어당기는 거리가 35 늘어납니다.',max:5,icon:'magnet'},
  armor:{name:'달의 방패',description:'받는 피해가 1 줄어듭니다.',max:5,icon:'armor'},
  regen:{name:'새싹',description:'전투 중 5초마다 체력을 1 회복합니다.',max:5,icon:'regen'},

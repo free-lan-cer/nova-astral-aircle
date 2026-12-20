@@ -310,7 +310,7 @@ export class GameModel {
     return SPELLS[id].damage*(1+this.bonuses.attack)*(this.field.buffs.fury>0?1.5:1)*(1+this.evolutionRank(id)+(level-1)*.25)*(1+(this.passives.power??0)*.1);
   }
   private cooldown(id:SpellId){
-    return SPELLS[id].cooldown*(1-(this.passives.focus??0)*.06)*(1-this.bonuses.cooldown);
+    return SPELLS[id].cooldown*(1-this.bonuses.cooldown);
   }
   togglePause(){if(this.phase==='playing')this.phase='paused';else if(this.phase==='paused')this.phase='playing'}
   evade(){

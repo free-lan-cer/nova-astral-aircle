@@ -15,7 +15,7 @@ const assets=[
  'portraits/lyra.webp','effects/glow.png','effects/impact.webp',
  ...spells.map(x=>'icons/'+x+'.webp'),
  ...['heal','vigor','haste'].map(x=>'icons/'+x+'.png'),
- ...['power','focus','magnet','armor','regen','wisdom'].map(x=>'icons/'+x+'.svg'),
+ ...['power','magnet','armor','regen','wisdom'].map(x=>'icons/'+x+'.svg'),
  ...[...spells,'hit','collect','level','boss'].map(x=>'audio/'+x+'.wav'),
  ...['butterfly','garden','thunder','chain','explosion','bomb','boss-warn','boss-blast'].map(x=>'audio/'+x+'.wav'),
  'audio/afterglow.wav','audio/garden-1.mp3','audio/garden-2.mp3',

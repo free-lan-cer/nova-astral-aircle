@@ -156,7 +156,7 @@ test('evolutions change blade count, projectile spread, beam count and blast rea
 });
 test('passive bonuses affect combat, gem reach and fractional XP without advancing during pause',()=>{
  const m=new GameModel();
- m.passives={regen:2,magnet:2,wisdom:5,armor:3,power:5,focus:5};
+ m.passives={regen:2,magnet:2,wisdom:5,armor:3,power:5};
  m.player.facing=0;
  m.spawnTimer=100;
  const p=m.player;
@@ -169,9 +169,9 @@ test('passive bonuses affect combat, gem reach and fractional XP without advanci
  assert.equal(p.hp,88);
  assert.equal(m.enemies[0].hp,hit+2);
  assert.ok(m.gems[0].x>p.x-170);
- for(let i=0;i<21;i++)m.step(.025,idle);
+ for(let i=0;i<27;i++)m.step(.025,idle);
  assert.equal(m.enemies[0].hp,2);
- for(let i=0;i<20;i++)m.step(.025,idle);
+ for(let i=0;i<26;i++)m.step(.025,idle);
  assert.equal(m.kills,1);
  assert.equal(m.xp,19);
  m.togglePause();

@@ -1,4 +1,37 @@
 import {test,expect} from '@playwright/test';
+
+test('landscape home fits the phone viewport without page dragging',async({browser},testInfo)=>{
+  for(const [width,height] of [[844,390],[667,375],[568,320]]){
+    const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
+    try{
+      const page=await context.newPage();
+      await page.goto('/');
+      await expect(page.locator('#start')).toBeEnabled();
+      const layout=await page.evaluate(()=>{
+        const bounds=(selector:string)=>{
+          const box=document.querySelector(selector)!.getBoundingClientRect();
+          return {top:box.top,bottom:box.bottom,left:box.left,right:box.right};
+        };
+        return {viewport:[innerWidth,innerHeight],scroll:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],
+          home:bounds('#title'),hero:bounds('.hero-card'),cards:bounds('#difficulty-cards'),start:bounds('#start')};
+      });
+      expect(layout.scroll[0]).toBeLessThanOrEqual(width+1);
+      expect(layout.scroll[1]).toBeLessThanOrEqual(height+1);
+      for(const box of [layout.hero,layout.cards,layout.start]){
+        expect(box.top).toBeGreaterThanOrEqual(-1);
+        expect(box.left).toBeGreaterThanOrEqual(-1);
+        expect(box.bottom).toBeLessThanOrEqual(height+1);
+        expect(box.right).toBeLessThanOrEqual(width+1);
+      }
+      await page.screenshot({path:testInfo.outputPath(`landscape-home-${width}x${height}.png`)});
+      await page.locator('#start').tap();
+      await expect(page.locator('#arena')).toBeVisible();
+      const combatScroll=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight]);
+      expect(combatScroll[0]).toBeLessThanOrEqual(width+1);
+      expect(combatScroll[1]).toBeLessThanOrEqual(height+1);
+    }finally{await context.close()}
+  }
+});
 test('growth tree spends TP along connected nodes and applies every upgraded branch',async({page},testInfo)=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(String(error)));
   await page.addInitScript(()=>localStorage.setItem('nova-talismans-v1',JSON.stringify({version:2,tp:18,ranks:{},mission:null})));
