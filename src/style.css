@@ -270,15 +270,23 @@ dialog output{width:3em;text-align:right}
 #ultimate-list button{min-width:54px;min-height:54px;flex-basis:54px;padding:4px;touch-action:none}
 #ultimate-list img{width:36px;height:36px;margin:auto}
 #ultimate-list button small{white-space:nowrap;font-size:9px}
-.spell-growth-short{display:none}
+.spell b.spell-progress{display:flex;align-items:center;flex-wrap:wrap;gap:3px 5px;line-height:11px;letter-spacing:0}
+.spell-stars{display:inline-flex;gap:.5px;color:#f1d391;flex:none}
+.spell-stars svg{display:block;width:6px;height:7px;fill:currentColor;filter:drop-shadow(0 0 2px #e9bc5530)}
+.spell-stars-compact{display:none;color:#f1d391}
+.spell-stars-compact svg{display:block;width:10px;height:10px;fill:currentColor}
+.spell-level{font-size:10px;color:#b5d9de;font-variant-numeric:tabular-nums;white-space:nowrap}
 #ultimate-list button{position:relative;overflow:hidden}
 #ultimate-list button:after{content:"";position:absolute;inset:auto 0 0;height:var(--ultimate-cooldown,0%);background:#06132699;pointer-events:none}
 #ultimate-list button img,#ultimate-list button small{position:relative;z-index:1}
 #ultimate-list button:disabled{opacity:.75}
 @media(max-width:760px),(pointer:coarse){
  .spell>span,.spell.evolved>span{display:block;position:absolute;bottom:-9px;left:0;right:0;max-width:none;overflow:visible;text-align:center}
- .spell .spell-name,.spell-growth-full{display:none}.spell-growth-short{display:block;font-size:8px;white-space:nowrap}
- .spell{height:48px;margin-bottom:0}.spell>span,.spell.evolved>span{bottom:0}
+ .spell .spell-name{display:none}
+ .spell b.spell-progress{flex-direction:column;gap:2px;line-height:9px}
+ .spell-stars{display:none}.spell-stars-compact{display:inline-flex;align-items:center;gap:2px;font-size:8px}
+ .spell-level{font-size:8px}
+ .spell{height:60px;margin-bottom:0;align-items:flex-start;justify-content:center}.spell>span,.spell.evolved>span{bottom:0}
  .empty-slot{height:36px;align-self:start}
 }
 .evade-button{position:absolute;right:16px;bottom:16px;z-index:3;width:66px;min-height:78px;padding:5px;display:flex;align-items:center;flex-direction:column;gap:1px;border:1px solid #9cebea;border-radius:16px;background:linear-gradient(to top,#07182ddd var(--evade-cooldown,0%),transparent var(--evade-cooldown,0%)),radial-gradient(ellipse at 50% 30%,#275b71,#0a2239);box-shadow:0 3px 15px #0006;touch-action:none;user-select:none;-webkit-user-select:none}

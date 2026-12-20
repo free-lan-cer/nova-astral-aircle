@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {encounterPlan} from '../src/encounters.ts';
+import {EnemyGrid} from '../src/enemy-grid.ts';
+import {GameModel,type Enemy} from '../src/sim.ts';
+import {Field} from '../src/field.ts';
+import {STAGES,NORMAL_STAGES,HARD_STAGES,gemValue,ENEMIES} from '../src/data.ts';
+const idle={x:0,y:0};
+
+test('easy opening is preserved while middle and late waves escalate with short breathers',()=>{
+ assert.equal(encounterPlan(10,0,20).spawnScale,1.25);
+ const early=encounterPlan(10,0,20),middle=encounterPlan(10,4,80),late=encounterPlan(10,9,132);
+ assert.ok(middle.spawnScale>early.spawnScale);assert.ok(late.spawnScale>middle.spawnScale);
+ assert.ok(late.surge);const rest=encounterPlan(10,9,156);assert.ok(rest.breather);
+ assert.ok(rest.spawnScale<late.spawnScale);assert.ok(rest.maxSpawnRate<late.maxSpawnRate);
+ assert.equal(early.runnerChance,0);assert.ok(encounterPlan(10,2,80).runnerChance>0);
+});
+
+test('late populations cap at 360, 420 and 480, reserving a slot for the boss',()=>{
+ for(const [stages,limit] of [[STAGES,360],[NORMAL_STAGES,420],[HARD_STAGES,480]] as const){
+  const m=new GameModel(12,stages);m.stageIndex=stages.length-1;m.stageTime=140;
+  for(let i=0;i<600;i++)m.spawn('wisp');
+  assert.equal(m.enemyLimit,limit);assert.equal(m.enemies.length,limit);
+  m.spawn('eclipse');assert.equal(m.enemies.length,limit);assert.ok(m.boss);
+ }
+});
+
+test('late ordinary enemies move faster while speed ceilings keep each role distinct',()=>{
+ const speed=(stages:typeof STAGES,index:number,kind:'wisp'|'runner'|'construct',time:number)=>{
+  const m=new GameModel(12,stages);m.stageIndex=index;m.stageTime=time;m.bossSpawned=true;m.spawnTimer=9999;m.spells={};
+  m.spawn(kind,{x:m.player.x+400,y:m.player.y});const e=m.enemies[0],x=e.x;
+  m.step(.025,idle);return (x-e.x)/.025;
+ };
+ const start=speed(STAGES,0,'wisp',10),late=speed(STAGES,9,'wisp',140);
+ assert.ok(late>start*2);assert.ok(late<190);
+ assert.ok(speed(STAGES,9,'runner',140)>190);
+ assert.ok(speed(STAGES,9,'runner',140)<=235.0001);
+ assert.ok(speed(HARD_STAGES,19,'runner',140)<=270.0001);
+ assert.ok(speed(HARD_STAGES,19,'construct',140)<speed(HARD_STAGES,19,'wisp',140));
+});
+
+test('encounter timers and fast-enemy introduction freeze when paused',()=>{
+ const m=new GameModel();m.stageIndex=3;m.stageTime=64;m.togglePause();const before=m.encounter;
+ m.step(.05,idle);assert.deepEqual(m.encounter,before);assert.equal(m.enemies.length,0);
+});
+
+test('grid queries keep boundary overlaps and exclude stale or dead enemies after rebuild',()=>{
+ const grid=new EnemyGrid();
+ const enemies=[{id:1,x:95,y:96,hp:10},{id:2,x:96,y:95,hp:10},{id:3,x:-1,y:-1,hp:10}] as Enemy[];
+ grid.rebuild(enemies);
+ assert.deepEqual(grid.query(94,94,98,98).map(e=>e.id).sort(),[1,2]);
+ assert.ok(grid.query(-2,-2,1,1).some(e=>e.id===3));
+ enemies[0].hp=0;enemies[1].x=500;grid.rebuild(enemies);
+ assert.equal(grid.query(94,94,98,98).length,0);assert.equal(grid.query(490,90,510,100)[0].id,2);
+});
+
+test('crowds separate softly while stunned groups stay clustered for area magic',()=>{
+ const m=new GameModel();m.spawnTimer=9999;m.spells={};
+ for(let i=0;i<2;i++)m.spawn('construct',{x:m.player.x+250,y:m.player.y});
+ m.step(.025,idle);const [a,b]=m.enemies;
+ assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>.1);
+ const positions=m.enemies.map(e=>[e.x,e.y]);m.enemies.forEach(e=>e.stun=1);m.step(.025,idle);
+ assert.deepEqual(m.enemies.map(e=>[e.x,e.y]),positions);
+});
+
+test('mass-kill XP is merged at the gem cap, conserved and only awarded on pickup',()=>{
+ const m=new GameModel(12,HARD_STAGES);m.stageIndex=19;m.stageTime=100;m.spawnTimer=9999;m.bossSpawned=true;m.spells={};
+ const {x,y}=m.player;
+ m.gems=Array.from({length:250},(_,id)=>({id:id+1000,x:x+500,y:y+id%10,value:4}));
+ for(let i=0;i<300;i++){m.spawn('wisp',{x:x+500,y});m.enemies.at(-1)!.hp=0}
+ m.step(.025,idle);
+ const expected=1000+300*gemValue(ENEMIES.wisp.xp,19);
+ assert.equal(m.kills,300);assert.equal(m.gems.length,250);assert.equal(m.gems.reduce((n,g)=>n+g.value,0),expected);
+ assert.equal(m.xp,0);assert.equal(m.phase,'playing');
+ m.field.items=[];m.player.x=x+500;m.step(.025,idle);assert.equal(m.xp,expected);assert.equal(m.gems.length,0);
+});
+
+test('denser waves reduce bonus item probability without removing ordinary XP',()=>{
+ const basic=new Field(),dense=new Field();
+ basic.drop({x:0,y:0},()=>.007,0,1);dense.drop({x:0,y:0},()=>.007,0,2);
+ assert.equal(basic.items.length,1);assert.equal(dense.items.length,0);
+});

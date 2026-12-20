@@ -5,6 +5,7 @@ import {strokeArc} from './render-shapes.ts';
 import {setupDisplay} from './display.ts';
 import {SceneryView} from './scenery.ts';
 import {Soundtrack} from './music.ts';
+import {spellProgress} from './spell-view.ts';
 import { dragControl,KeyboardMovement } from './controls.ts';
 import { home,emblem } from './menu.ts';
 import { ULTIMATES,starterIds,ultimateArt,type UltimateId } from './ultimates.ts';
@@ -337,9 +338,8 @@ function renderLoadout(m:GameModel){
     const evolved=m.evolved.has(id);
     const info=evolved?SPELLS[id].evolution:SPELLS[id];
     const star=m.spellStar(id),level=m.spells[id];
-    const label=star+'성 Lv. '+level+' / '+SPELLS[id].max;
     return `<div class="spell ${evolved?'evolved':''}" data-spell="${id}" title="${info.name} · ${info.description} · ${m.growthText(id)}">
-      <div class="spell-tile">${icon(id)}<div class="cooldown-mask"></div><small class="cooldown-label"></small></div><span><span class="spell-name">${info.name}</span><b><span class="spell-growth-full">${label}</span><span class="spell-growth-short">${star}★ L${level}</span></b></span>
+      <div class="spell-tile">${icon(id)}<div class="cooldown-mask"></div><small class="cooldown-label"></small></div><span><span class="spell-name">${info.name}</span>${spellProgress(star,level!)}</span>
     </div>`;
   }).join('');
 
@@ -350,7 +350,7 @@ function choiceInfo(m:GameModel,id:UpgradeId){
     const base=id.slice('evolve:'.length) as Exclude<SpellId,'star'>;
     const spell=SPELLS[base];
     const rank=m.evolutionRank(base);
-    return {icon:base,...spell.evolution,type:(rank+1)+'성 Lv. 5 → '+(rank+2)+'성 Lv. 1',bonus:m.growthText(base,rank)+' → '+m.growthText(base,rank+1)+' · 위력 유지, 성급별 레벨 성장 재개'};
+    return {icon:base,...spell.evolution,type:'★'.repeat(rank+1)+' Lv. 5 → '+'★'.repeat(rank+2)+' Lv. 1',bonus:m.growthText(base,rank)+' → '+m.growthText(base,rank+1)+' · 위력 유지, 성급별 레벨 성장 재개'};
   }
   if(id in PASSIVES){
     const passive=PASSIVES[id as PassiveId];
@@ -359,7 +359,7 @@ function choiceInfo(m:GameModel,id:UpgradeId){
   }
   const key=id as SpellId;
   const spell=SPELLS[key],level=m.spells[key]??0;
-  const type=level?m.spellStar(key)+'성 강화 · Lv. '+level+' → '+(level+1):'새 마법 · 1성 Lv. 1';
+  const type=level?'★'.repeat(m.spellStar(key))+' Lv. '+level+' → '+(level+1):'새 마법 · ★ Lv. 1';
   const bonus=level?'기본 피해의 25% 추가':'기본 피해 '+spell.damage+' · 마법 1칸';
   return {icon:key,name:spell.name,type,description:spell.description,bonus};
 }
@@ -523,6 +523,7 @@ class AstralScene extends Phaser.Scene {
   private scenery!:SceneryView;
   private dynamic!:Phaser.GameObjects.Graphics;
   private views=new Map<number,Phaser.GameObjects.Image>();
+  private crowdCells=new Map<number,number>();
   private shadows=new Map<number,Phaser.GameObjects.Image>();
   private enemyPool:{sprite:Phaser.GameObjects.Image,shadow:Phaser.GameObjects.Image}[]=[];
   private view=new RenderView();
@@ -883,6 +884,7 @@ class AstralScene extends Phaser.Scene {
   }
   get enemyFrames(){return Array.from(this.views.values(),v=>Number(v.frame.name))}
   get enemySkins(){return Array.from(this.views.values(),v=>v.texture.key)}
+  get renderedEnemies(){let count=0;for(const v of this.views.values())if(v.visible)count++;return count}
   get displayedPose(){
     return {sheet:this.hero.texture.key,frame:Number(this.hero.frame.name),mirrored:this.hero.flipX};
   }
@@ -896,6 +898,13 @@ class AstralScene extends Phaser.Scene {
     if(!this.view.contains(e.x,e.y,size)){
       v?.setVisible(false);this.shadows.get(e.id)?.setVisible(false);return;
     }
+    if(!boss&&m.enemies.length>260){
+      // Several bodies already cover the same few pixels inside a black hole.
+      // Bound only that overdraw; every enemy still moves, hits and drops XP.
+      const key=(Math.floor(e.x/18)&0xffff)|(Math.floor(e.y/18)<<16),count=this.crowdCells.get(key)??0;
+      if(count>=3){v?.setVisible(false);this.shadows.get(e.id)?.setVisible(false);return}
+      this.crowdCells.set(key,count+1);
+    }
     if(!v){
       const pooled=this.enemyPool.pop();
       v=pooled?.sprite??this.add.image(0,0,texture).setDepth(3);
@@ -905,12 +914,13 @@ class AstralScene extends Phaser.Scene {
     }
     if(v.texture.key!==texture)v.setTexture(texture,frame);
     else if(Number(v.frame.name)!==frame)v.setFrame(frame);
+    v.setDepth(boss?3.2:e.kind==='runner'?3.1:3);
     const lift=e.moving?Math.sin(phase*Math.PI*2)**2:0;
     const ground=e.y+size*(.37-lift*.019);
     this.shadows.get(e.id)!.setVisible(true).setPosition(e.x,ground).setDisplaySize(size*(.74-.11*lift),size*.22);
     v.setVisible(true).setPosition(e.x,e.y-size*(.05+lift*.041)).setFlipX(e.left)
       .setTint(e.stun>0?0x73f5ff:e.slow>0?0xa2cdff:e.kind==='runner'?0xffb18c:e.kind==='construct'?0xd5e0ff:0xffffff);
-    if(e.kind==='eclipse'||e.hp<e.maxHp){this.dynamic.fillStyle(0x091326,.8);this.dynamic.fillRoundedRect(e.x-size*.36,e.y-size*.45,size*.72,5,2);this.dynamic.fillStyle(e.kind==='eclipse'?0xff718d:0x80cfb0);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72*e.hp/e.maxHp,4)}
+    if(e.kind==='eclipse'||e.hp<e.maxHp){this.dynamic.fillStyle(0x091326,.8);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72,5);this.dynamic.fillStyle(e.kind==='eclipse'?0xff718d:0x80cfb0);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72*e.hp/e.maxHp,4)}
   }
   update(_now:number,delta:number){
     if(!model||!started){this.game.loop.sleep();return}const m=model;
@@ -929,8 +939,16 @@ class AstralScene extends Phaser.Scene {
     this.fieldView.draw(m,g,this.view);
     this.drawHero(m);
     const ids=new Set(m.enemies.map(e=>e.id));for(const id of this.views.keys())if(!ids.has(id))this.releaseEnemy(id);
-    for(const e of m.enemies)this.renderEnemy(e,m);
-    for(const gem of m.gems){if(!this.view.contains(gem.x,gem.y,8))continue;g.fillStyle(0x87f4e6,.92);g.fillTriangle(gem.x,gem.y-6,gem.x+4,gem.y,gem.x,gem.y+6);g.fillTriangle(gem.x,gem.y-6,gem.x-4,gem.y,gem.x,gem.y+6)}
+    this.crowdCells.clear();
+    // Retain threatening silhouettes above ordinary mobs in dense groups.
+    for(const e of m.enemies)if(e.kind==='eclipse'||e.kind==='runner')this.renderEnemy(e,m);
+    for(const e of m.enemies)if(e.kind!=='eclipse'&&e.kind!=='runner')this.renderEnemy(e,m);
+    for(const gem of m.gems){
+      if(!this.view.contains(gem.x,gem.y,16))continue;
+      const r=Math.min(10,4+Math.log2(Math.max(1,gem.value/4)));
+      g.fillStyle(gem.value>=48?0xffd68b:0x87f4e6,.92);
+      g.fillTriangle(gem.x,gem.y-r*1.5,gem.x+r,gem.y,gem.x,gem.y+r*1.5).fillTriangle(gem.x,gem.y-r*1.5,gem.x-r,gem.y,gem.x,gem.y+r*1.5);
+    }
     trails(g,m,this.view);
     this.drawMagic(m);
     this.drawLights(m);
@@ -969,7 +987,7 @@ new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor
 if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1'){
   const api={
     snapshot:()=>model?{
-      time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,bonuses:model.bonuses,evadeCooldown:model.evadeCooldown,evadeInvulnerability:model.evadeInvulnerability,
+      time:model.time,stageTime:model.stageTime,camera:model.camera,stage:model.stageIndex,bonuses:model.bonuses,evadeCooldown:model.evadeCooldown,evadeInvulnerability:model.evadeInvulnerability,enemies:model.enemies.length,enemyLimit:model.enemyLimit,pressure:model.encounter,
       phase:model.phase,learned:[...model.learned],bossKills:model.bossKills,tp:profile.tp,xpNeed:model.xpNeed,level:model.level,spells:{...model.spells},passives:{...model.passives},
       evolved:[...model.evolved],player:{...model.player},options:[...model.options],kills:model.kills,boss:!!model.boss,
       playingAudio:scene?.sound.getAllPlaying().map(s=>s.key),
@@ -977,6 +995,7 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
       items:model.field.items,buffs:model.field.buffs,gardens:model.gardens.length,
       enemyFrames:scene?.enemyFrames,
       enemySkins:scene?.enemySkins,
+      renderedEnemies:scene?.renderedEnemies,
       pose:scene?.displayedPose,shots:model.bullets.map(({spell,vx,vy})=>({spell,vx,vy}))
     }:null,
     dropFixture:()=>{if(model)model.field.drop({x:model.player.x,y:model.player.y-120},(()=>{let i=0;return ()=>i++===0?0:.34})())},
@@ -993,8 +1012,29 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
     },
     advanceStage:()=>{model?.advanceStage();paintUI(true)},
     grantSoul:(_amount:number)=>paintUI(true), // Older local fixtures; casting now costs no points.
-    spawn:(kind:'wisp'|'construct'|'eclipse',dx?:number,dy?:number)=>{
-      if(model)model.spawn(kind,dx===undefined?undefined:{x:model.player.x+dx,y:model.player.y+(dy??0)});
+    swarmFixture:(stage:number,count:number)=>{
+      if(!model)return;
+      model.stageIndex=Math.max(0,Math.min(model.stages.length-1,stage));model.stageTime=100;model.phase='playing';model.options=[];
+      model.player.x=model.stage.width/2;model.player.y=model.stage.height/2;model.player.hitCooldown=9999;
+      model.enemies=[];model.bullets=[];model.gems=[];model.fx=[];model.activeUltimates=[];model.ultimateCooldowns={};
+      model.spawnTimer=9999;model.bossSpawned=true;model.bossDefeated=false;model.level=80;model.xp=0;
+      model.spells={star:1,frost:5,orbit:5,garden:5,chain:5,flare:5};model.evolved.clear();model.evolutionRanks={};
+      for(const id of model.equipped){model.evolutionRanks[id]=model.evolutionLimit();model.evolved.add(id)}
+      model.learned=[...starterIds] as UltimateId[];
+      for(let i=0;i<Math.min(480,count);i++){
+        const radius=70+i%19*12,angle=i*2.399;
+        model.spawn(i%9===0?'runner':i%3===0?'construct':'wisp',{x:model.player.x+Math.cos(angle)*radius,y:model.player.y+Math.sin(angle)*radius});
+        const e=model.enemies.at(-1)!;e.hp=1e6;e.maxHp=2e6;
+      }
+      scene?.resetVisuals();paintUI(true);
+    },
+    spawn:(kind:'wisp'|'construct'|'eclipse'|'runner',dx?:number,dy?:number,fixtureHP?:number)=>{
+      if(!model)return;
+      const count=model.enemies.length;
+      model.spawn(kind,dx===undefined?undefined:{x:model.player.x+dx,y:model.player.y+(dy??0)});
+      if(model.enemies.length>count&&fixtureHP!==undefined&&Number.isFinite(fixtureHP)&&fixtureHP>0){
+        const enemy=model.enemies.at(-1)!;enemy.hp=enemy.maxHp=fixtureHP;
+      }
     },
     choose:(id:UpgradeId)=>select(id)
   };

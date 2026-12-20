@@ -80,4 +80,4 @@ test('boss kill enables optional farming, timeout loses and final kill wins',()=
  final.boss!.hp=0;final.step(.01,idle);if(final.options.length)final.choose(final.options[0]);final.stageTime=DURATION-.01;final.step(.02,idle);
  assert.equal(final.phase,'won');
 });
-test('cap on enemy count and deterministic replay',()=>{const m=new GameModel(10),n=new GameModel(10);for(let i=0;i<250;i++){m.spawn('wisp');n.spawn('wisp')}assert.equal(m.enemies.length,190);assert.deepEqual(m.enemies,n.enemies)});
+test('cap on enemy count and deterministic replay',()=>{const m=new GameModel(10),n=new GameModel(10);for(let i=0;i<250;i++){m.spawn('wisp');n.spawn('wisp')}assert.equal(m.enemies.length,m.enemyLimit);assert.deepEqual(m.enemies,n.enemies)});

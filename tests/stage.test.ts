@@ -4,14 +4,14 @@ import { GameModel } from '../src/sim.ts';
 import { W,H,STAGES,NORMAL_STAGES,HARD_STAGES,SPELLS,type SpellId } from '../src/data.ts';
 
 const idle={x:0,y:0};
-test('easy spawns thirty percent faster than the same stage data in another mode',()=>{
- const easy=new GameModel(12),baseline=new GameModel(12,[...STAGES]);
- for(const m of [easy,baseline]){
+test('normal and hard open with greater wave pressure than easy',()=>{
+ const games=[STAGES,NORMAL_STAGES,HARD_STAGES].map(stages=>new GameModel(12,stages));
+ for(const m of games){
   m.spells={};m.player.hitCooldown=1000;
   for(let i=0;i<1000;i++)m.step(.025,idle);
  }
- const ratio=easy.enemies.length/baseline.enemies.length;
- assert.ok(ratio>=1.25&&ratio<=1.35);
+ assert.ok(games[1].enemies.length>games[0].enemies.length);
+ assert.ok(games[2].enemies.length>games[1].enemies.length);
 });
 test('camera and reinforcements stay in the world even in a corner',()=>{
  const m=new GameModel();

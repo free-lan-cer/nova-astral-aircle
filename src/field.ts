@@ -20,8 +20,8 @@ export const bombRadius=340;
 export class Field {
   items:Pickup[]=[];
   buffs:Record<Buff,number>={vacuum:0,ward:0,boots:0,fury:0};
-  drop(pos:Vec,random:()=>number,stageIndex=0){
-    if(random()>=.01/(1+Math.max(0,stageIndex)*.14)||this.items.length>=18)return;
+  drop(pos:Vec,random:()=>number,stageIndex=0,pressure=1){
+    if(random()>=.01/(1+Math.max(0,stageIndex)*.14)/Math.max(1,pressure)||this.items.length>=18)return;
     this.items.push({x:pos.x,y:pos.y,kind:itemKinds[Math.floor(random()*itemKinds.length)]});
   }
   tick(dt:number){

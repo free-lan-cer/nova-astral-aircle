@@ -1,6 +1,8 @@
 import { Field, ITEMS, bombRadius } from './field.ts';
 import { Ultimate, ultimateIds, ULTIMATES, type UltimateId } from './ultimates.ts';
 import {noBonuses,type GlobalBonuses} from './talismans.ts';
+import {encounterPlan,type EncounterPlan} from './encounters.ts';
+import {EnemyGrid} from './enemy-grid.ts';
 import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,EVASION,ENEMIES,SPELLS,W,H,gemValue,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
 export interface Vec {x:number;y:number}
 export interface MovementInput extends Vec {facing?:number}
@@ -24,6 +26,7 @@ const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const sq=(x:number,y:number)=>x*x+y*y;
 // Clockwise in screen coordinates, starting at east. South is the initial pose.
 const TURN=Math.PI/4;
+const MAX_ENEMY_RADIUS=Math.max(...Object.values(ENEMIES).map(e=>e.radius));
 const facingIndex=(angle:number)=>(Math.round(angle/TURN)+8)%8;
 
 // Project the enemy centre onto a finite sweep, including the two end caps.
@@ -77,6 +80,7 @@ export class GameModel {
   spawnTimer=.2; private nextId=1; private rngState:number;
   private nextChoiceAt=0;
   private spellTimers:Partial<Record<SpellId,number>>={};
+  private enemyGrid=new EnemyGrid();
   readonly bonuses:GlobalBonuses;
   constructor(seed=73189,stages:readonly [Stage,...Stage[]]=STAGES,bonuses:GlobalBonuses=noBonuses()){
     this.bonuses={...bonuses};
@@ -86,6 +90,8 @@ export class GameModel {
     this.centerPlayer();
   }
   get stage(){return this.stages[this.stageIndex]}
+  get encounter(){return encounterPlan(this.stages.length,this.stageIndex,this.stageTime)}
+  get enemyLimit(){return this.encounter.enemyLimit}
   get facingAngle(){return this.player.facing*TURN}
   private centerPlayer(){
     this.player.x=this.stage.width/2;
@@ -150,12 +156,13 @@ export class GameModel {
     this.pushFX(at.x,at.y,evolved?39:28,SPELLS[spell].color,evolved?.26:.19,'spark',angle,0,spell);
   }
   spawn(kind:EnemyKind, pos?:Vec){
-    if(this.enemies.length>=190){
+    if(this.enemies.length>=this.enemyLimit){
       if(kind!=='eclipse'||this.boss)return;
       this.enemies.pop();
     }
     const p=pos??this.spawnPoint(),base=ENEMIES[kind];
-    const hp=kind==='eclipse'?this.stage.bossHp:Math.round(base.hp*this.stage.health*(1+this.stageTime/380));
+    const swarmHealth=kind==='wisp'?this.encounter.wispHealth:1;
+    const hp=kind==='eclipse'?this.stage.bossHp:Math.round(base.hp*this.stage.health*(1+this.stageTime/380)*swarmHealth);
     this.enemies.push({id:this.nextId++,kind,x:p.x,y:p.y,hp,maxHp:hp,slow:0,stun:0,bladeDelay:0,stride:0,moving:false,left:p.x>this.player.x});
   }
   private spawnPoint():Vec{
@@ -172,7 +179,7 @@ export class GameModel {
       x:this.player.x<width/2?width-20:20,y:this.player.y<height/2?height-20:20
     };
   }
-  private reinforce(dt:number){
+  private reinforce(dt:number,plan:EncounterPlan){
     const stage=this.stage;
     if(this.stageTime>=stage.bossAt&&!this.bossSpawned){
       this.bossSpawned=true;this.spawn('eclipse');
@@ -182,8 +189,17 @@ export class GameModel {
     if(this.spawnTimer>0||this.stageTime>=stage.wavesEnd)return;
     let wave=stage.waves[0];
     for(const w of stage.waves)if(w.at<=this.stageTime)wave=w;
-    this.spawnTimer+=wave.interval*1.04/(this.stages===STAGES?1.3:1);
-    for(let i=0;i<wave.count;i++)this.spawn(this.stageIndex>=10&&i%4===0?'runner':this.random()<wave.constructChance?'construct':'wisp');
+    const count=wave.count+plan.packBonus;
+    const rate=Math.min(plan.maxSpawnRate,wave.count/wave.interval*plan.spawnScale);
+    this.spawnTimer+=count/rate;
+    const anchor=this.spawnPoint(),camera=this.camera;
+    const vertical=anchor.x<camera.x||anchor.x>camera.x+this.viewWidth;
+    for(let i=0;i<count;i++){
+      const roll=this.random();
+      const kind=roll<plan.runnerChance?'runner':this.random()<wave.constructChance?'construct':'wisp';
+      const spread=(this.random()-.5)*Math.min(220,60+count*15);
+      this.spawn(kind,{x:clamp(anchor.x+(vertical?0:spread),20,stage.width-20),y:clamp(anchor.y+(vertical?spread:0),20,stage.height-20)});
+    }
   }
   nearest(x:number,y:number,exclusions:number[]=[]){
     let best:Enemy|undefined,d=Infinity;
@@ -515,7 +531,9 @@ export class GameModel {
     b.x+=b.vx*distance/spec.speed;b.y+=b.vy*distance/spec.speed;
     b.remaining-=distance;
     let first:Enemy|undefined;
-    for(const e of this.enemies){
+    const padding=spec.width*(b.spell==='blade'?1:1+this.bonuses.area)+MAX_ENEMY_RADIUS;
+    const candidates=this.enemyGrid.query(Math.min(from.x,b.x)-padding,Math.min(from.y,b.y)-padding,Math.max(from.x,b.x)+padding,Math.max(from.y,b.y)+padding);
+    for(const e of candidates){
       const width=spec.width*(b.spell==='blade'?1:1+this.bonuses.area);
       if(e.hp<=0||b.hit.has(e.id)||!sweep(from,b,e,width))continue;
       if(b.spell==='star'||b.spell==='flare'||b.spell==='butterfly'){
@@ -545,6 +563,28 @@ export class GameModel {
     return b.remaining>0;
   }
   private warningZones:{x:number;y:number;r:number}[]=[];
+  private separate(e:Enemy,dt:number){
+    let x=0,y=0,count=0;
+    // Membership was built just before movement. The extra search margin covers
+    // a frame of travel; narrow-phase distances use the current positions.
+    for(const other of this.enemyGrid.query(e.x-80,e.y-80,e.x+80,e.y+80,48)){
+      if(other===e||other.hp<=0)continue;
+      let dx=e.x-other.x,dy=e.y-other.y,d=length(dx,dy);
+      const spacing=(ENEMIES[e.kind].radius+ENEMIES[other.kind].radius)*.6;
+      if(d>=spacing)continue;
+      if(d<.001){
+        const a=Math.min(e.id,other.id)*2.399+Math.max(e.id,other.id)*.731,sign=e.id>other.id?1:-1;
+        dx=Math.cos(a)*sign;dy=Math.sin(a)*sign;d=1;
+      }
+      const push=(spacing-d)/spacing;x+=dx/d*push;y+=dy/d*push;
+      if(++count>=6)break;
+    }
+    const scale=22*dt/Math.max(1,length(x,y));
+    const beforeX=e.x,beforeY=e.y;
+    e.x=clamp(e.x+x*scale,20,this.stage.width-20);e.y=clamp(e.y+y*scale,20,this.stage.height-20);
+    const movement=length(e.x-beforeX,e.y-beforeY);
+    if(movement>0){e.stride+=movement;e.moving=true}
+  }
   private bossAttack(boss:Enemy,dt:number){
     const before=this.bossPulse;
     this.bossPulse-=dt;
@@ -635,6 +675,7 @@ export class GameModel {
   step(dt:number,input:MovementInput){
     if(this.phase!=='playing')return;
     dt=clamp(dt,0,.06);this.time+=dt;this.stageTime+=dt;
+    const plan=this.encounter;
     this.evadeCooldown=Math.max(0,this.evadeCooldown-dt);
     this.evadeInvulnerability=Math.max(0,this.evadeInvulnerability-dt);
     const p=this.player;
@@ -655,7 +696,7 @@ export class GameModel {
       if(this.regenTimer>=5){this.regenTimer-=5;this.heal(this.passives.regen)}
     }
     this.collectItems();
-    this.reinforce(dt);
+    this.reinforce(dt,plan);
     this.activeUltimates=this.activeUltimates.filter(u=>{
       if(!this.advanceUltimate(u,dt))return true;
       if(u.id==='ice')this.pushFX(p.x,p.y,u.spec.radius,0x94faff,.52,'burst',0,0,'frost');
@@ -668,6 +709,7 @@ export class GameModel {
       this.spellTimers[id]=timer<=0&&this.fire(id,this.spells[id]!)?this.cooldown(id):timer;
     }
     this.growGardens(dt);
+    this.enemyGrid.rebuild(this.enemies);
     this.bullets=this.bullets.filter(b=>this.travel(b,dt));
     for(const e of this.enemies){
       if(e.hp<=0)continue;
@@ -677,25 +719,34 @@ export class GameModel {
       const isBoss=e.kind==='eclipse';
       const pursuit=isBoss?clamp((d-180)/320,0,1)*100:0;
       const slow=e.slow>0?(isBoss?.8:.52):1;
-      const speed=(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*slow*(1+this.stageTime/1200);
+      const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*slow*(1+this.stageTime/1200):
+        Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
       if((e.kind!=='eclipse'||this.bossPulse>1)&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;
         e.x+=dx/d*advance;e.y+=dy/d*advance;
         e.stride+=advance;e.moving=advance>0;
         if(Math.abs(dx)>4)e.left=dx<0;
       }
+      if(!isBoss)this.separate(e,dt);
       if(d<ENEMIES[e.kind].radius+16)this.hurt(ENEMIES[e.kind].damage);
     }
     const boss=this.boss;
     if(boss&&boss.hp>0)this.bossAttack(boss,dt);
     let obtained=0;
     for(const e of this.enemies)if(e.hp<=0){
-      if(e.kind!=='eclipse')this.field.drop(e,()=>this.random(),this.stageIndex);
+      if(e.kind!=='eclipse')this.field.drop(e,()=>this.random(),this.stageIndex,plan.dropDivisor);
       this.kills++;
       if(e.kind==='eclipse'){this.bossKills++;this.bossDefeated=true;this.bossSpawned=true;this.fx=this.fx.filter(f=>f.kind!=='warn');this.notice(this.stage.bossName+' 격파! · 추가 파밍 가능')}
       const value=gemValue(ENEMIES[e.kind].xp,this.stageIndex);
-      if(e.kind!=='eclipse'&&this.gems.length<250)this.gems.push({id:this.nextId++,x:e.x,y:e.y,value});
-      else obtained+=value;
+      if(e.kind==='eclipse')obtained+=value;
+      else if(this.gems.length<250)this.gems.push({id:this.nextId++,x:e.x,y:e.y,value});
+      else{
+        // Preserve farming rewards without granting off-screen XP automatically
+        // or allowing the draw count to grow with every mass kill.
+        let closest=this.gems[0],best=Infinity;
+        for(const gem of this.gems){const d=sq(gem.x-e.x,gem.y-e.y);if(d<best){best=d;closest=gem}}
+        closest.value+=value;
+      }
       this.pushFX(e.x,e.y,33,0x91e7f3,.28,'spark');
     }
     this.enemies=this.enemies.filter(e=>e.hp>0);

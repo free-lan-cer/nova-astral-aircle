@@ -264,7 +264,13 @@ test('walking enemies, pickups, homing butterflies, permanent garden and chain l
    },undefined,{timeout:8000});
  }finally{await page.keyboard.up('a')}
  await page.locator('#arena').screenshot({path:testInfo.outputPath('garden.png')});
- await expect.poll(async()=>(await snapshot()).playingAudio).toContain('chain');
+ // Keep a live target for the short cue's polling window after the real clear.
+ await page.evaluate(()=>{
+  const api=(window as any).__NOVA_HARNESS__;
+  if(api.snapshot().phase==='upgrade')api.choose(api.snapshot().options[0]);
+  api.spawn('construct',-130,0,100000);
+ });
+ await expect.poll(async()=>(await snapshot()).playingAudio,{timeout:6000,intervals:[50,100]}).toContain('chain');
  expect(errors).toEqual([]);
 });
 async function prepareReward(page:import('@playwright/test').Page,stages=2){
