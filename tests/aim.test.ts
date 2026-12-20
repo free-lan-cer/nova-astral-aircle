@@ -130,3 +130,25 @@ test('repeat evolution unlocks across stages with a five-level gap',()=>{
   assert.equal(m.evolutionRank('frost'),2);
   assert.equal(m.spells.frost,5);
 });
+test('evolution grows actual volleys and areas within fixed budgets',()=>{
+  for(const rank of [0,1,5,10]){
+    for(const id of ['frost','butterfly','sunwheel','prism','gravity','orbit','garden','flare'] as const){
+      const m=new GameModel();
+      m.spawnTimer=100;m.spells={[id]:5};
+      m.evolutionRanks[id]=rank;
+      if(rank)m.evolved.add(id);
+      m.step(.01,{x:1,y:0});
+      const growth=m.spellGrowth(id);
+      if(['frost','butterfly','sunwheel'].includes(id))assert.equal(m.bullets.length,growth.count);
+      if(id==='orbit')assert.equal(m.blades.length,growth.count);
+      if(id==='garden')assert.equal(m.gardens[0].radius,growth.radius);
+      if(id==='prism'||id==='gravity')assert.equal(m.fx.filter(f=>f.kind==='beam'||f.kind==='rift').length,growth.count);
+      assert.ok(growth.count<=13);
+    }
+  }
+  const m=new GameModel();
+  assert.equal(m.spellGrowth('frost',0).count,3);
+  assert.equal(m.spellGrowth('frost',10).count,13);
+  assert.equal(m.spellGrowth('garden',10).radius,257);
+  assert.equal(m.spellGrowth('flare',10).radius,225);
+});

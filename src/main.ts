@@ -238,7 +238,7 @@ function renderLoadout(m:GameModel){
     const info=evolved?SPELLS[id].evolution:SPELLS[id];
     const rank=m.evolutionRank(id);
     const label=evolved?('★'.repeat(Math.min(5,rank))+(rank>5?' +'+(rank-5):'')):m.spells[id]===SPELLS[id].max?'진화 가능':'Lv. '+m.spells[id];
-    return `<div class="spell ${evolved?'evolved':''}" title="${info.name} · ${info.description}">
+    return `<div class="spell ${evolved?'evolved':''}" title="${info.name} · ${info.description} · ${m.growthText(id)}">
       ${icon(id)}<span><span class="spell-name">${info.name}</span><b>${label}</b></span>
     </div>`;
   }).join('');
@@ -251,7 +251,7 @@ function choiceInfo(m:GameModel,id:UpgradeId){
     const base=id.slice('evolve:'.length) as Exclude<SpellId,'star'>;
     const spell=SPELLS[base];
     const rank=m.evolutionRank(base);
-    return {icon:base,...spell.evolution,type:spell.name+' 진화 ★'+(rank+1),bonus:rank?'기본 피해 배율 +14%p':'피해 +25% · 시전 형태 진화'};
+    return {icon:base,...spell.evolution,type:spell.name+' 진화 ★'+(rank+1),bonus:m.growthText(base,rank)+' → '+m.growthText(base,rank+1)+(rank?' · 피해 배율 +8%p':' · 피해 +25%')};
   }
   if(id in PASSIVES){
     const passive=PASSIVES[id as PassiveId];
@@ -595,12 +595,13 @@ class AstralScene extends Phaser.Scene {
       g.restore();
     }
     for(const b of m.blades){
+      const orbitRadius=m.spellGrowth('orbit').range;
       g.save().translateCanvas(b.x,b.y).rotateCanvas(b.angle);
       if(m.evolved.has('orbit')){
-        g.lineStyle(2,0xa9faff,.77).beginPath().arc(-78,0,90,-.86,0).strokePath();
+        g.lineStyle(2,0xa9faff,.77).beginPath().arc(-orbitRadius,0,orbitRadius+12,-.86,0).strokePath();
       }
-      g.lineStyle(12,0xffcd6a,.28).beginPath().arc(-78,0,78,-.96,0).strokePath();
-      g.lineStyle(3,0xffdb86,.65).beginPath().arc(-78,0,78,-.75,0).strokePath();
+      g.lineStyle(12,0xffcd6a,.28).beginPath().arc(-orbitRadius,0,orbitRadius,-.96,0).strokePath();
+      g.lineStyle(3,0xffdb86,.65).beginPath().arc(-orbitRadius,0,orbitRadius,-.75,0).strokePath();
       // Taper both ends of the crescent along the blade's orbit.
       for(let i=-12;i<12;i++){
         const a=i*Math.PI/24,b=(i+1)*Math.PI/24;

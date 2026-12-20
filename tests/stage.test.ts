@@ -130,8 +130,8 @@ test('evolutions change blade count, projectile spread, beam count and blast rea
   m.spells[id]=5;
   m.evolved.add(id);
   m.step(.01,idle);
-  if(id==='frost')assert.equal(m.bullets.length,9);
-  if(id==='orbit')assert.equal(m.blades.length,4);
+  if(id==='frost')assert.equal(m.bullets.length,4);
+  if(id==='orbit')assert.equal(m.blades.length,3);
   if(id==='gravity')assert.equal(m.fx.filter(f=>f.kind==='rift').length,3);
   if(id==='prism')assert.equal(m.fx.filter(f=>f.kind==='beam').length,5);
   if(id==='sunwheel')assert.equal(m.bullets.length,2);

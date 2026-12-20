@@ -40,6 +40,22 @@ export class GameModel {
   evolutionRanks:Partial<Record<SpellId,number>>={};
   evolutionLevel:Partial<Record<SpellId,number>>={};
   evolutionRank(id:SpellId){return this.evolutionRanks[id]??(this.evolved.has(id)?1:0)}
+  spellGrowth(id:SpellId,rank=this.evolutionRank(id)){
+    rank=clamp(rank,0,10);
+    const count=id==='frost'?3+rank:
+      id==='butterfly'||id==='orbit'?2+Math.ceil(rank/2):
+      id==='prism'?3+2*Math.ceil(rank/3):
+      id==='gravity'?1+2*Math.ceil(rank/5):
+      id==='sunwheel'?1+Math.ceil(rank/4):1;
+    const range=SPELLS[id].range*(id==='orbit'?1:1+rank*.02);
+    return {count,range:id==='orbit'?78+rank*4:range,
+      radius:id==='garden'?137+rank*12:id==='flare'?105+rank*12:0};
+  }
+  growthText(id:SpellId,rank=this.evolutionRank(id)){
+    const g=this.spellGrowth(id,rank);
+    if(g.radius)return '반경 '+g.radius+' · 사거리 '+Math.round(g.range);
+    return g.count+'개 · 사거리 '+Math.round(g.range);
+  }
   evolutionLimit(){return Math.min(10,1+Math.floor(this.stageIndex/2))}
   attackClock(id:SpellId){
     const duration=this.cooldown(id);
@@ -262,7 +278,7 @@ export class GameModel {
     this.sounds.push('hit');
   }
   private damage(id:SpellId,level:number){
-    return SPELLS[id].damage*(this.field.buffs.fury>0?1.5:1)*(1+(level-1)*.52)*(1+(this.passives.power??0)*.1)*(this.evolutionRank(id)>0?1.25+.14*(this.evolutionRank(id)-1):1);
+    return SPELLS[id].damage*(this.field.buffs.fury>0?1.5:1)*(1+(level-1)*.52)*(1+(this.passives.power??0)*.1)*(this.evolutionRank(id)>0?1.25+.08*(this.evolutionRank(id)-1):1);
   }
   private cooldown(id:SpellId){
     return SPELLS[id].cooldown*(1-(this.passives.focus??0)*.06);
@@ -299,9 +315,9 @@ export class GameModel {
   }
   get blades(){
     if(!this.spells.orbit)return [];
-    const p=this.player,r=SPELLS.orbit.range;
-    const count=this.evolved.has('orbit')?4:2;
-    return Array.from({length:count},(_,i)=>this.time*(count===4?7:5)+i*2*Math.PI/count).map(angle=>({
+    const p=this.player,r=this.spellGrowth('orbit').range;
+    const count=this.spellGrowth('orbit').count;
+    return Array.from({length:count},(_,i)=>this.time*(this.evolved.has('orbit')?7:5)+i*2*Math.PI/count).map(angle=>({
       x:p.x+r*Math.cos(angle),y:p.y+r*Math.sin(angle),angle
     }));
   }
@@ -326,7 +342,7 @@ export class GameModel {
     let best=Infinity;
     for(const enemy of this.enemies){
       const dx=enemy.x-p.x,dy=enemy.y-p.y,d=Math.hypot(dx,dy);
-      if(enemy.hp<=0||d>spell.range+ENEMIES[enemy.kind].radius)continue;
+      if(enemy.hp<=0||d>this.spellGrowth(id).range+ENEMIES[enemy.kind].radius)continue;
       const alignment=d?(dx*Math.cos(this.facingAngle)+dy*Math.sin(this.facingAngle))/d:1;
       if(alignment<Math.cos(Math.PI/8))continue;
       if(d<best){best=d;target=enemy}
@@ -336,12 +352,13 @@ export class GameModel {
   private fire(id:Exclude<SpellId,'orbit'>,level:number){
     const spell=SPELLS[id],p=this.player,damage=this.damage(id,level);
     const evolved=this.evolved.has(id);
+    const growth=this.spellGrowth(id);
     const target=p.steering?undefined:this.autoTarget(id);
     if(!p.steering&&!target)return false;
     const aim=target?Math.atan2(target.y-p.y,target.x-p.x):this.facingAngle;
 
     if(id==='garden'){
-      const radius=evolved?SPELLS.garden.evolvedRadius:SPELLS.garden.radius;
+      const radius=growth.radius;
       const ahead=target?length(target.x-p.x,target.y-p.y):radius*.85;
       this.gardens.push({
         x:clamp(p.x+Math.cos(aim)*ahead,0,this.stage.width),
@@ -350,11 +367,12 @@ export class GameModel {
       });
     }else if(id==='prism'||id==='gravity'){
       const hit=new Set<number>();
-      const angles=id==='prism'?(evolved?[-.62,-.31,0,.31,.62]:[-.31,0,.31]):(evolved?[-.7,0,.7]:[0]);
+      const span=id==='prism'?.31:.55;
+      const angles=Array.from({length:growth.count},(_,i)=>(i-(growth.count-1)/2)*span);
       for(const offset of angles){
         const angle=aim+offset,dx=Math.cos(angle),dy=Math.sin(angle);
-        const end={x:p.x+dx*spell.range,y:p.y+dy*spell.range};
-        this.pushFX(p.x,p.y,spell.range,spell.color,id==='prism'?.24:.46,id==='prism'?'beam':'rift',angle,SPELLS[id].width);
+        const end={x:p.x+dx*growth.range,y:p.y+dy*growth.range};
+        this.pushFX(p.x,p.y,growth.range,spell.color,id==='prism'?.24:.46,id==='prism'?'beam':'rift',angle,SPELLS[id].width);
         for(const e of this.enemies){
           if(e.hp<=0||hit.has(e.id)||!sweep(p,end,e,SPELLS[id].width))continue;
           hit.add(e.id);
@@ -363,17 +381,14 @@ export class GameModel {
           if(hit.size<=8)this.impact(e,id,angle);
           if(id==='prism')e.slow=Math.max(e.slow,2.2);
           else if(e.kind!=='eclipse'){
-            const along=clamp((e.x-p.x)*dx+(e.y-p.y)*dy,0,spell.range);
+            const along=clamp((e.x-p.x)*dx+(e.y-p.y)*dy,0,growth.range);
             e.x+=(p.x+dx*along-e.x)*.8;e.y+=(p.y+dy*along-e.y)*.8;
           }
         }
       }
     }else{
-      let count=1;
+      const count=growth.count;
       const locked:number[]=[];
-      if(id==='butterfly')count=evolved?4:2;
-      if(id==='frost')count=evolved?9:5;
-      if(id==='sunwheel'&&evolved)count=2;
       const volleyHits=new Set<number>();
       for(let i=0;i<count&&this.bullets.length<150;i++){
         let angle=aim;
@@ -381,16 +396,16 @@ export class GameModel {
         if(id==='butterfly'){
           angle+=(i-(count-1)/2)*.72;
           const next=this.nearest(p.x,p.y,locked)??this.nearest(p.x,p.y);
-          if(next&&sq(next.x-p.x,next.y-p.y)<=spell.range**2){
+          if(next&&sq(next.x-p.x,next.y-p.y)<=growth.range**2){
             lock=next.id;locked.push(next.id);
           }
         }
-        if(id==='frost')angle+=(i-(count-1)/2)*.28;
-        if(id==='sunwheel'&&evolved)angle+=(i-(p.steering?.5:0))*.45;
+        if(id==='frost')angle+=(i-(count-1)/2)*Math.min(.28,2.1/(count-1));
+        if(id==='sunwheel')angle+=(i-(count-1)/2)*.35;
         const speed=SPELLS[id].speed;
         const dx=Math.cos(angle),dy=Math.sin(angle);
         this.bullets.push({spell:id,x:p.x,y:p.y,vx:dx*speed,vy:dy*speed,
-          remaining:spell.range,damage,target:lock,returning:false,hit:id==='frost'?volleyHits:new Set()});
+          remaining:growth.range,damage,target:lock,returning:false,hit:id==='frost'?volleyHits:new Set()});
       }
     }
     if(!this.sounds.includes(id))this.sounds.push(id);
@@ -426,7 +441,7 @@ export class GameModel {
         // Turn gradually, letting the two wings separate just after launch.
         const heading=Math.atan2(b.vy,b.vx);
         const diff=Math.atan2(target.y-b.y,target.x-b.x)-heading;
-        const turn=dt*(d<68?35:SPELLS.butterfly.range-b.remaining<34?2:14);
+        const turn=dt*(d<68?35:this.spellGrowth('butterfly').range-b.remaining<34?2:14);
         const angle=heading+clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-turn,turn);
         b.vx=Math.cos(angle)*spec.speed;b.vy=Math.sin(angle)*spec.speed;
       }else if(d>0){b.vx=(target.x-b.x)/d*spec.speed;b.vy=(target.y-b.y)/d*spec.speed}
@@ -452,7 +467,7 @@ export class GameModel {
       first.hp-=b.damage;
       this.impact(first,b.spell,Math.atan2(b.vy,b.vx));
       if(b.spell==='flare'){
-        const evolved=this.evolved.has('flare'),r=evolved?160:SPELLS.flare.blast;
+        const evolved=this.evolved.has('flare'),r=this.spellGrowth('flare').radius;
         this.pushFX(first.x,first.y,r,SPELLS.flare.color,.32,'burst');
         for(const e of this.enemies)if(e!==first&&sq(e.x-first.x,e.y-first.y)<=r*r)e.hp-=b.damage*(evolved?1:.7);
       }

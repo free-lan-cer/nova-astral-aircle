@@ -154,14 +154,14 @@ export const GROWTH={first:20,increment:36,curve:.5,minGap:6};
 export const MAX_SPELLS=5;
 export const SPELLS={
  star:{name:'별빛 화살',unlockedAt:1,element:'빛',description:'이동 방향으로 쏘고 멈추면 적을 추적합니다.',color:0x80edfa,cooldown:.65,damage:28,max:1,range:490,speed:680,width:8},
- frost:{name:'고드름 부채',unlockedAt:1,evolution:{name:'눈보라',description:'고드름 아홉 개가 넓게 퍼지고 3초간 둔화합니다.'},element:'냉기',description:'고드름 다섯 개가 부채꼴로 날아가 적을 꿰뚫고 느리게 합니다.',color:0x96bfff,cooldown:2.25,damage:28,max:5,range:360,speed:510,width:10},
- orbit:{name:'달빛 낫',unlockedAt:1,evolution:{name:'초승달 춤',description:'네 자루의 낫이 더 빠르게 돕니다.'},element:'궤도',description:'두 자루의 낫이 리라 주위를 돌며 닿은 적을 벱니다.',color:0xffdb86,cooldown:.48,damage:20,max:5,range:78,width:28},
- butterfly:{name:'별나비',unlockedAt:3,evolution:{name:'은하 나비떼',description:'네 마리가 흩어져 서로 다른 적을 추적합니다.'},element:'유도',description:'두 마리가 곡선을 그리며 적을 추적하고, 표적이 사라지면 다른 적을 찾습니다.',color:0xff99fc,cooldown:1.3,damage:32,max:5,range:840,speed:440,width:12},
- garden:{name:'가시 정원',unlockedAt:4,evolution:{name:'장미 성채',description:'정원이 넓어지고 가시에 맞은 일반 적을 잠시 묶습니다.'},element:'자연',description:'3초간 바닥에 가시가 자라 범위 안의 적에게 반복 피해를 주고 둔화합니다.',color:0x76ef92,cooldown:3.8,damage:21,max:5,range:355,radius:137,evolvedRadius:190,duration:3,interval:.5},
- flare:{name:'불꽃 꼬리별',unlockedAt:4,evolution:{name:'혜성 폭발',description:'폭발 반경이 160으로 늘고 주변에도 온전한 피해를 줍니다.'},element:'화염',description:'불덩이가 곧게 날아가 처음 맞은 적 주변에서 터집니다.',color:0xff976f,cooldown:1.45,damage:48,max:5,range:690,speed:500,width:13,blast:105},
- gravity:{name:'별의 틈',unlockedAt:4,evolution:{name:'갈라진 별',description:'세 방향에 균열을 열어 적을 끌어모읍니다.'},element:'공간',description:'적을 균열로 끌어당깁니다. 보스는 끌려오지 않고 3배 피해를 받습니다.',color:0xbca4ff,cooldown:2.9,damage:42,bossMultiplier:3,max:5,range:450,width:96},
- prism:{name:'무지개 광선',unlockedAt:7,evolution:{name:'오로라',description:'다섯 갈래 빛줄기로 적을 꿰뚫습니다.'},element:'빛·냉기',description:'세 갈래 빛으로 적을 꿰뚫고 느리게 합니다. 멈추면 보스를 우선 조준합니다.',color:0xaef8dc,cooldown:.95,damage:45,max:5,range:640,width:15},
- sunwheel:{name:'불꽃 부메랑',unlockedAt:7,evolution:{name:'쌍둥이 불꽃',description:'엇갈려 날아가는 두 부메랑이 각각 왕복합니다.'},element:'화염·궤도',description:'날아갈 때와 돌아올 때 한 번씩 적을 벱니다.',color:0xffc766,cooldown:1.4,damage:36,max:5,range:330,speed:720,width:34}
+ frost:{name:'고드름 부채',unlockedAt:1,evolution:{name:'눈보라',description:'별마다 고드름이 한 발 늘고 부채 범위가 넓어집니다.'},element:'냉기',description:'고드름 세 개가 부채꼴로 날아가 적을 꿰뚫고 느리게 합니다.',color:0x96bfff,cooldown:2.25,damage:28,max:5,range:360,speed:510,width:10},
+ orbit:{name:'달빛 낫',unlockedAt:1,evolution:{name:'초승달 춤',description:'별이 늘면 낫의 수와 회전 반경이 커집니다.'},element:'궤도',description:'두 자루의 낫이 리라 주위를 돌며 닿은 적을 벱니다.',color:0xffdb86,cooldown:.48,damage:20,max:5,range:78,width:28},
+ butterfly:{name:'별나비',unlockedAt:3,evolution:{name:'은하 나비떼',description:'별이 늘면 나비 수와 추적 사거리가 증가합니다.'},element:'유도',description:'두 마리가 곡선을 그리며 적을 추적하고, 표적이 사라지면 다른 적을 찾습니다.',color:0xff99fc,cooldown:1.3,damage:32,max:5,range:840,speed:440,width:12},
+ garden:{name:'가시 정원',unlockedAt:4,evolution:{name:'장미 성채',description:'정원이 넓어지고 가시에 맞은 일반 적을 잠시 묶습니다.'},element:'자연',description:'3초간 바닥에 가시가 자라 범위 안의 적에게 반복 피해를 주고 둔화합니다.',color:0x76ef92,cooldown:3.8,damage:21,max:5,range:355,radius:137,evolvedRadius:149,duration:3,interval:.5},
+ flare:{name:'불꽃 꼬리별',unlockedAt:4,evolution:{name:'혜성 폭발',description:'별마다 폭발 반경이 12씩 늘고 주변에도 온전한 피해를 줍니다.'},element:'화염',description:'불덩이가 곧게 날아가 처음 맞은 적 주변에서 터집니다.',color:0xff976f,cooldown:1.45,damage:48,max:5,range:690,speed:500,width:13,blast:105},
+ gravity:{name:'별의 틈',unlockedAt:4,evolution:{name:'갈라진 별',description:'별이 늘면 균열의 수와 사거리가 증가합니다.'},element:'공간',description:'적을 균열로 끌어당깁니다. 보스는 끌려오지 않고 3배 피해를 받습니다.',color:0xbca4ff,cooldown:2.9,damage:42,bossMultiplier:3,max:5,range:450,width:96},
+ prism:{name:'무지개 광선',unlockedAt:7,evolution:{name:'오로라',description:'별이 늘면 광선 수와 사거리가 증가합니다.'},element:'빛·냉기',description:'세 갈래 빛으로 적을 꿰뚫고 느리게 합니다. 멈추면 전방의 가까운 적을 조준합니다.',color:0xaef8dc,cooldown:.95,damage:45,max:5,range:640,width:15},
+ sunwheel:{name:'불꽃 부메랑',unlockedAt:7,evolution:{name:'쌍둥이 불꽃',description:'별이 늘면 부메랑 수와 왕복 사거리가 증가합니다.'},element:'화염·궤도',description:'날아갈 때와 돌아올 때 한 번씩 적을 벱니다.',color:0xffc766,cooldown:1.4,damage:36,max:5,range:330,speed:720,width:34}
 } as const;
 export type SpellId=keyof typeof SPELLS;
 export const PASSIVES={

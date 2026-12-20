@@ -66,7 +66,7 @@ test('walking advances with real pursuit and freezes with stun and pause',()=>{
     m.togglePause();m.step(.025,idle);assert.equal(e.stride,d);
   }
 });
-test('butterflies split targets, turn behind the player, reacquire and evolve to four',()=>{
+test('butterflies split targets, turn behind the player, reacquire and evolve to three',()=>{
   const m=sandbox(),{x,y}=m.player;
   m.spells.butterfly=1;
   m.spawn('construct',{x:x-265,y:y-60});m.spawn('construct',{x:x-280,y:y+75});
@@ -78,11 +78,11 @@ test('butterflies split targets, turn behind the player, reacquire and evolve to
   for(let i=0;i<42;i++)m.step(.025,idle);
   assert.ok(remaining.hp<remaining.maxHp);
   const evolved=sandbox();evolved.spells.butterfly=5;evolved.evolved.add('butterfly');
-  evolved.step(.025,{x:1,y:0});assert.equal(evolved.bullets.length,4);
+  evolved.step(.025,{x:1,y:0});assert.equal(evolved.bullets.length,3);
 });
 test('garden stays planted, hits six times, respects area and ends after three seconds',()=>{
   const m=sandbox(),{x,y}=m.player;
-  m.spells.garden=1;
+  m.spells.garden=1;m.player.facing=0;
   m.spawn('construct',{x:x+210,y});m.spawn('construct',{x:x+380,y});
   const [inside,outside]=m.enemies;
   inside.hp=500;inside.stun=outside.stun=10;
@@ -94,8 +94,8 @@ test('garden stays planted, hits six times, respects area and ends after three s
 });
 test('evolved garden roots ordinary foes and only slows bosses',()=>{
   const m=sandbox(),{x,y}=m.player;
-  m.spells.garden=5;m.evolved.add('garden');
-  m.spawn('construct',{x:x+200,y});m.spawn('eclipse',{x:x+370,y});
+  m.spells.garden=5;m.player.facing=0;m.evolved.add('garden');
+  m.spawn('construct',{x:x+200,y});m.spawn('eclipse',{x:x+340,y});
   m.enemies[0].hp=500;m.step(.025,idle);
   assert.equal(m.gardens[0].radius,SPELLS.garden.evolvedRadius);
   assert.ok(m.enemies[0].stun>0);assert.ok(m.boss!.slow>0);assert.equal(m.boss!.stun,0);

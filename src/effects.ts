@@ -63,7 +63,7 @@ export function trails(g:Graphics,m:GameModel){
   for(const b of m.blades){
     g.save().translateCanvas(m.player.x,m.player.y).rotateCanvas(b.angle);
     for(let i=0;i<12;i++){
-      const a=-i*.105,d=SPELLS.orbit.range+11*sin(i*.52);
+      const a=-i*.105,d=m.spellGrowth('orbit').range+11*sin(i*.52);
       g.lineStyle(10-i*.8,i%2?0xffffd9:0xffb849,.65-i*.05)
         .beginPath().arc(0,0,d,a-.115,a).strokePath();
       if(i%3===0)flare(g,d*cos(a),d*sin(a),9-i*.5,0xffedbe,.9);
