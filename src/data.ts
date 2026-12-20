@@ -15,7 +15,7 @@ function stage(spec:Omit<Stage,'duration'|'wavesEnd'|'bossAt'|'health'|'bossHp'>
  const last=spec.waves.at(-1)!.at;
  return {...spec,duration:STAGE_SECONDS,wavesEnd:STAGE_SECONDS-5,
   health:Math.round((1+index*.29+index*index*.012)*1000)/1000,
-  bossHp:2900+index*1500+index*index*100,bossAt:BOSS_SECONDS,
+  bossHp:index===1?3750:index===2?6000:2900+index*1500+index*index*100,bossAt:BOSS_SECONDS,
   waves:spec.waves.map((w,i)=>({...w,at:Math.round(w.at/last*BOSS_SECONDS),
     interval:w.count/((1.05+index*.66)*(1+i*.15))}))};
 }
@@ -173,13 +173,13 @@ export const SPELLS={
 } as const;
 export type SpellId=keyof typeof SPELLS;
 export const PASSIVES={
- vigor:{name:'별빛 갑옷',description:'최대 체력과 현재 체력이 20 늘어납니다.',max:5,icon:'vigor'},
- haste:{name:'바람걸음',description:'이동 속도가 22 늘어납니다.',max:5,icon:'haste'},
- power:{name:'별의 힘',description:'모든 기본마법의 피해가 10% 늘어납니다.',max:5,icon:'power'},
- magnet:{name:'별빛 자석',description:'결정을 끌어당기는 거리가 35 늘어납니다.',max:5,icon:'magnet'},
- armor:{name:'달의 방패',description:'받는 피해가 1 줄어듭니다.',max:5,icon:'armor'},
- regen:{name:'새싹',description:'전투 중 5초마다 체력을 1 회복합니다.',max:5,icon:'regen'},
- wisdom:{name:'별 읽기',description:'결정에서 얻는 경험치가 8% 늘어납니다.',max:5,icon:'wisdom'}
+ vigor:{name:'별빛 갑옷',description:'최대·현재 체력 +20. Lv. 6부터는 +10.',max:10,icon:'vigor'},
+ haste:{name:'바람걸음',description:'이동 속도 +22. Lv. 6부터는 +11.',max:10,icon:'haste'},
+ power:{name:'별의 힘',description:'기본마법 피해 +10%p. Lv. 6부터는 +5%p. 레벨별 증가량은 합산됩니다.',max:10,icon:'power'},
+ magnet:{name:'별빛 자석',description:'결정 흡입 거리 +35. Lv. 6부터는 +18.',max:10,icon:'magnet'},
+ armor:{name:'달의 방패',description:'받는 피해가 1 줄어듭니다.',max:10,icon:'armor'},
+ regen:{name:'새싹',description:'전투 중 5초마다 체력을 1 회복합니다.',max:10,icon:'regen'},
+ wisdom:{name:'별 읽기',description:'결정 경험치 +8%p. Lv. 6부터는 +4%p.',max:10,icon:'wisdom'}
 } as const;
 export type PassiveId=keyof typeof PASSIVES;
 export type UpgradeId=SpellId|PassiveId|`evolve:${SpellId}`;

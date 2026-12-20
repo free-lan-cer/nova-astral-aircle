@@ -15,9 +15,10 @@ export function encounterPlan(stageCount:number,stageIndex:number,time:number){
  const ramp=clamp((time-35)/85,0,1),cycle=((time%32)+32)%32;
  const surge=time>=60&&cycle<8,breather=time>=60&&cycle>=26;
  const pulse=surge?1.22:breather?.82:1;
+ const firstLockedBoss=stage===1&&difficulty!=='easy'&&time>=120?.78:1;
  return {
   difficulty,surge,breather,
-  spawnScale:config.spawn*(1+campaign*.45+extension*.25)*(1+ramp*.65)*pulse,
+  spawnScale:config.spawn*(1+campaign*.45+extension*.25)*(1+ramp*.65)*pulse*firstLockedBoss,
   maxSpawnRate:config.maxRate*pulse,
   packBonus:Math.floor(campaign*2+ramp*2)+(difficulty==='hard'?1:0),
   enemyLimit:Math.min(config.maxLimit,Math.floor(config.baseLimit+stage*20+ramp*config.extraLimit)),

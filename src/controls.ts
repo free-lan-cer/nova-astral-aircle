@@ -22,7 +22,7 @@ export class KeyboardMovement {
     return {x,y,facing:this.facing};
   }
 }
-// A relative stick lets either thumb start anywhere and change direction at the screen edge.
+// Keep movement on the left so the right hand can cast without starting an edge swipe.
 export function dragControl(surface:HTMLElement,enabled:()=>boolean){
   const ring=document.createElement('div'),knob=document.createElement('i');
   ring.id='stick';ring.hidden=true;ring.append(knob);surface.after(ring);
@@ -49,6 +49,10 @@ export function dragControl(surface:HTMLElement,enabled:()=>boolean){
   }
   surface.addEventListener('pointerdown',e=>{
     if(pointer!==null||!enabled()||e.button!==0)return;
+    if(e.pointerType==='touch'){
+      const rect=surface.getBoundingClientRect();
+      if(e.clientX<rect.left+24||e.clientX>rect.left+rect.width*.58||e.clientY<rect.top+24)return;
+    }
     pointer=e.pointerId;surface.setPointerCapture(pointer);
     x=e.clientX;y=e.clientY;ring.hidden=false;
     move(e);

@@ -355,7 +355,7 @@ function choiceInfo(m:GameModel,id:UpgradeId){
   if(id in PASSIVES){
     const passive=PASSIVES[id as PassiveId];
     const level=m.passives[id as PassiveId]??0;
-    return {...passive,type:'패시브 · Lv. '+(level+1)+' / '+passive.max,bonus:'기본마법 칸을 쓰지 않습니다.'};
+    return {...passive,type:'패시브 · Lv. '+(level+1)+' / '+m.passiveLimit(id as PassiveId),bonus:'기본마법 칸을 쓰지 않습니다.'};
   }
   const key=id as SpellId;
   const spell=SPELLS[key],level=m.spells[key]??0;

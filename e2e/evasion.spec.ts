@@ -34,6 +34,22 @@ test('left-hand diagonal movement continues while the right thumb casts starstep
   expect(errors).toEqual([]);
 });
 
+test('right-side touch does not take over the movement stick',async({page})=>{
+  await page.goto('/?harness=1');await page.locator('#start').tap();
+  const arena=(await page.locator('#game').boundingBox())!;
+  const client=await page.context().newCDPSession(page);
+  const right={x:arena.x+arena.width*.8,y:arena.y+arena.height*.55,id:1};
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[right]});
+  await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...right,x:right.x-35}]});
+  await expect(page.locator('#stick')).toBeHidden();
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const left={x:arena.x+arena.width*.25,y:arena.y+arena.height*.55,id:2};
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[left]});
+  await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...left,x:left.x+35}]});
+  await expect(page.locator('#stick')).toBeVisible();
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+});
+
 test('fullscreen requests hidden browser UI then locks landscape, and can exit',async({page})=>{
   await page.addInitScript(()=>{
     let full:Element|null=null;
@@ -68,6 +84,21 @@ test('install manifest launches the scoped game in landscape fullscreen',async({
     expect(iconResponse.ok()).toBe(true);
     expect(iconResponse.headers()['content-type']).toContain('image/png');
   }
+});
+
+test('installed app hides fullscreen controls on the title and in combat',async({page})=>{
+  await page.addInitScript(()=>{
+    const original=window.matchMedia.bind(window);
+    window.matchMedia=(query:string)=>query.startsWith('(display-mode:')
+      ?{matches:true,addEventListener:()=>{}} as unknown as MediaQueryList
+      :original(query);
+  });
+  await page.goto('/');
+  await expect(page.locator('#title [data-fullscreen]')).toBeHidden();
+  await expect(page.locator('#display-hint')).toContainText('홈 화면 실행 중');
+  await page.locator('#start').tap();
+  await expect(page.locator('.top [data-fullscreen]')).toBeHidden();
+  await expect(page.locator('.top [data-settings]')).toBeVisible();
 });
 
 test('unsupported fullscreen gives a useful fallback and leaves play usable',async({page})=>{

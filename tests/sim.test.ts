@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {GameModel} from '../src/sim.ts';import {STAGES,NORMAL_STAGES} from '../src/data.ts';
+import {GameModel} from '../src/sim.ts';import {STAGES,NORMAL_STAGES,HARD_STAGES} from '../src/data.ts';
 const DURATION=STAGES[0].duration,W=STAGES[0].width;
 test('low health never offers or accepts the removed instant-heal upgrade',()=>{
  for(let seed=1;seed<=40;seed++){
@@ -43,6 +43,33 @@ test('passive levels are separate, capped and reset with a new run',()=>{
  assert.equal(m.passives.vigor,5);assert.equal(m.player.maxHp,120);
  assert.equal(m.eligible('vigor'),false);
  assert.deepEqual(new GameModel().passives,{});
+});
+
+test('passive caps extend with difficulty and power grows additively with a softer late slope',()=>{
+ const easy=new GameModel(1,STAGES),normal=new GameModel(1,NORMAL_STAGES);
+ assert.equal(easy.passiveLimit('power'),5);
+ assert.equal(normal.passiveLimit('power'),8);
+ assert.equal(new GameModel(1,HARD_STAGES).passiveLimit('power'),10);
+ normal.passives.vigor=5;normal.options=['vigor'];normal.phase='upgrade';normal.xp=normal.xpNeed;
+ assert.ok(normal.choose('vigor'));
+ assert.equal(normal.passives.vigor,6);
+ assert.equal(normal.player.maxHp,110);
+ for(const [game,limit] of [[easy,5],[normal,8]] as const){
+   game.passives.power=5;
+   assert.equal(game.eligible('power'),limit>5);
+   game.passives.power=limit;
+   assert.equal(game.eligible('power'),false);
+ }
+ const measured=(level:number)=>{
+   const m=new GameModel(1,NORMAL_STAGES);
+   m.passives.power=level;m.player.facing=0;m.spawnTimer=1000;
+   m.spawn('construct',{x:m.player.x+90,y:m.player.y});
+   const target=m.enemies[0];target.hp=target.maxHp=1000;
+   for(let i=0;i<12;i++)m.step(.025,{x:0,y:0});
+   return 1000-target.hp;
+ };
+ assert.ok(Math.abs(measured(5)-28*1.5)<.001);
+ assert.ok(Math.abs(measured(8)-28*1.65)<.001);
 });
 test('normal awards seven distinct ultimates for even stage victories',()=>{
  const m=new GameModel(1,NORMAL_STAGES);

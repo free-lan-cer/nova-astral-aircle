@@ -16,6 +16,16 @@ test('easy opening is preserved while middle and late waves escalate with short 
  assert.equal(early.runnerChance,0);assert.ok(encounterPlan(10,2,80).runnerChance>0);
 });
 
+test('the second boss briefly eases ordinary reinforcements until the first ultimate is learned',()=>{
+ for(const stageCount of [15,20]){
+  const before=encounterPlan(stageCount,1,119),after=encounterPlan(stageCount,1,120);
+  assert.ok(after.spawnScale<before.spawnScale*.85);
+  assert.ok(after.enemyLimit-before.enemyLimit<=1);
+ }
+ assert.ok(encounterPlan(10,1,120).spawnScale>encounterPlan(10,1,119).spawnScale*.85);
+ assert.ok(encounterPlan(15,2,120).spawnScale>encounterPlan(15,1,120).spawnScale);
+});
+
 test('late populations cap at 360, 420 and 480, reserving a slot for the boss',()=>{
  for(const [stages,limit] of [[STAGES,360],[NORMAL_STAGES,420],[HARD_STAGES,480]] as const){
   const m=new GameModel(12,stages);m.stageIndex=stages.length-1;m.stageTime=140;

@@ -223,6 +223,22 @@ test('all campaign boss curves increase smoothly, including difficulty extension
  }
  assert.ok(STAGES[1].health/STAGES[0].health<1.35);
 });
+
+test('second normal boss leaves room for pre-ultimate attacks',()=>{
+ const m=new GameModel(1,NORMAL_STAGES);
+ m.stageIndex=1;m.stageTime=120;m.time=300;m.spells={star:1,orbit:4,frost:3};
+ m.spawnTimer=1000;m.player.hitCooldown=1000;m.player.facing=0;
+ m.spawn('eclipse',{x:m.player.x+130,y:m.player.y});m.bossSpawned=true;
+ assert.equal(m.boss!.hp,4200);
+ for(let i=0;i<2400&&m.boss;i++)m.step(.025,idle);
+ assert.equal(m.bossDefeated,true);
+ assert.ok(m.stageTime<160);
+ const warning=new GameModel(1,NORMAL_STAGES);
+ warning.stageIndex=1;warning.stageTime=120;warning.bossSpawned=true;
+ warning.spawn('eclipse',{x:warning.player.x+140,y:warning.player.y});
+ warning.bossPulse=1.01;warning.step(.025,idle);
+ assert.deepEqual(warning.fx.filter(f=>f.kind==='warn').map(f=>f.r),[82,110]);
+});
 test('each attack and awakening queues its own cue, including contact with the orbit',()=>{
  for(const id of ['star','frost','orbit','gravity','prism','flare','sunwheel'] as const){
    const m=cast(id);

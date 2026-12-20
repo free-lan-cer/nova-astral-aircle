@@ -24,6 +24,7 @@ export type Phase='playing'|'upgrade'|'paused'|'won'|'lost';
 const length=Math.hypot;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const sq=(x:number,y:number)=>x*x+y*y;
+const passiveGain=(level:number,early:number,late:number)=>Math.min(level,5)*early+Math.max(0,level-5)*late;
 // Clockwise in screen coordinates, starting at east. South is the initial pose.
 const TURN=Math.PI/4;
 const MAX_ENEMY_RADIUS=Math.max(...Object.values(ENEMIES).map(e=>e.radius));
@@ -63,6 +64,7 @@ export class GameModel {
     return g.count+'개 · 사거리 '+Math.round(g.range);
   }
   starLimit(){return this.stages.length<=10?3:this.stages.length<=15?5:7}
+  passiveLimit(id:PassiveId){return Math.min(PASSIVES[id].max,this.stages.length<=10?5:this.stages.length<=15?8:10)}
   spellStar(id:SpellId){return 1+this.evolutionRank(id)}
   evolutionLimit(){return Math.min(this.starLimit()-1,1+Math.floor(this.stageIndex/(this.starLimit()===3?5:this.starLimit()===5?4:3)))}
   attackClock(id:SpellId){
@@ -214,7 +216,7 @@ export class GameModel {
     }
     if(id in PASSIVES){
       const key=id as PassiveId;
-      return (this.passives[key]??0)<PASSIVES[key].max;
+      return (this.passives[key]??0)<this.passiveLimit(key);
     }
     if(!(id in SPELLS))return false;
     const key=id as SpellId,level=this.spells[key]??0;
@@ -255,8 +257,8 @@ export class GameModel {
     }else if(id in PASSIVES){
       const key=id as PassiveId;
       this.passives[key]=(this.passives[key]??0)+1;
-      if(key==='vigor'){this.player.maxHp+=20;this.heal(20)}
-      if(key==='haste')this.player.speed+=22;
+      if(key==='vigor'){const gain=this.passives[key]!<=5?20:10;this.player.maxHp+=gain;this.heal(gain)}
+      if(key==='haste')this.player.speed+=this.passives[key]!<=5?22:11;
     }else{
       const key=id as SpellId;
       this.spells[key]=(this.spells[key]??0)+1;
@@ -307,7 +309,7 @@ export class GameModel {
     this.sounds.push('hit');
   }
   private damage(id:SpellId,level:number){
-    return SPELLS[id].damage*(1+this.bonuses.attack)*(this.field.buffs.fury>0?1.5:1)*(1+this.evolutionRank(id)+(level-1)*.25)*(1+(this.passives.power??0)*.1);
+    return SPELLS[id].damage*(1+this.bonuses.attack)*(this.field.buffs.fury>0?1.5:1)*(1+this.evolutionRank(id)+(level-1)*.25)*(1+passiveGain(this.passives.power??0,.1,.05));
   }
   private cooldown(id:SpellId){
     return SPELLS[id].cooldown*(1-this.bonuses.cooldown);
@@ -594,7 +596,7 @@ export class GameModel {
       zones.length=0;
       switch(this.stage.pattern){
         case 'pulse':zones.push({x:boss.x,y:boss.y,r:155});break;
-        case 'roots':zones.push({x,y,r:98},{x:boss.x,y:boss.y,r:126});break;
+        case 'roots':zones.push({x,y,r:82},{x:boss.x,y:boss.y,r:110});break;
         case 'line':{
           const aim=Math.atan2(y-boss.y,x-boss.x);
           for(let i=-2;i<=2;i++)zones.push({x:x+i*118*Math.cos(aim),y:y+i*118*Math.sin(aim),r:76});
@@ -754,7 +756,7 @@ export class GameModel {
       const dx=p.x-g.x,dy=p.y-g.y,d=length(dx,dy);
       if(d<30){obtained+=g.value;return false}
       const vacuum=this.field.buffs.vacuum>0;
-      if(vacuum||d<115+(this.passives.magnet??0)*35){
+      if(vacuum||d<115+passiveGain(this.passives.magnet??0,35,18)){
         const travel=Math.min(d,(vacuum?1150:430)*dt);
         g.x+=dx/d*travel;g.y+=dy/d*travel;
       }
@@ -762,7 +764,7 @@ export class GameModel {
     });
     if(obtained>0){
       this.sounds.push('collect');
-      const hundredths=obtained*(100+8*(this.passives.wisdom??0))+this.xpFraction;
+      const hundredths=obtained*(100+passiveGain(this.passives.wisdom??0,8,4))+this.xpFraction;
       this.xp+=Math.floor(hundredths/100);
       this.xpFraction=hundredths%100;
     }
