@@ -22,6 +22,7 @@ test('five slots still allow leveling and evolution, never a sixth active',()=>{
  assert.ok(m.evolved.has('frost'));
  assert.equal(m.equipped.length,5);
  assert.equal(m.eligible('star'),false);
+ m.player.facing=0;
  m.spawn('construct',{x:m.player.x+180,y:m.player.y});
  m.step(.01,{x:0,y:0});
  assert.equal(m.bullets.filter(b=>b.spell==='star').length,1);

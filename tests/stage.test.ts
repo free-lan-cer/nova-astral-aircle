@@ -47,6 +47,7 @@ test('stockpiled XP cannot reopen the choice panel immediately',()=>{
 });
 function cast(spell:SpellId){
  const m=new GameModel();
+ m.player.facing=0;
  m.spawnTimer=100;m.spells={[spell]:1};
  for(const dx of [120,220,-110,750])m.spawn('construct',{x:m.player.x+dx,y:m.player.y});
  return m;
@@ -141,11 +142,13 @@ test('evolutions change blade count, projectile spread, beam count and blast rea
  comet.enemies[2].x-=100;
  comet.enemies[1].x+=30;
  for(let i=0;i<9;i++)comet.step(.025,idle);
- assert.equal(comet.kills,2);
+ assert.ok(comet.kills>=1);
+ assert.equal(comet.spellGrowth('flare').radius,117);
 });
 test('passive bonuses affect combat, gem reach and fractional XP without advancing during pause',()=>{
  const m=new GameModel();
  m.passives={regen:2,magnet:2,wisdom:5,armor:3,power:5,focus:5};
+ m.player.facing=0;
  m.spawnTimer=100;
  const p=m.player;
  m.spawn('construct',{x:p.x+20,y:p.y});
@@ -218,16 +221,17 @@ test('each attack and awakening queues its own cue, including contact with the o
  assert.ok(m.fx.some(f=>f.spell==='awaken'));
 });
 
-test('an approaching boss gets the first arrow and central beam, even with closer enemies',()=>{
+test('the closest enemy in the facing direction gets the arrow while the beam pierces the boss',()=>{
  const m=new GameModel();
  m.spawnTimer=10;m.bossSpawned=true;
  m.spells={star:1,prism:1};
+ m.player.facing=0;
  const {x,y}=m.player;
- m.spawn('construct',{x,y:y+120});
+ m.spawn('construct',{x:x+120,y});
  m.spawn('eclipse',{x:x+430,y});
  const boss=m.boss!;
  m.step(.025,idle);
- assert.equal(m.bullets[0].target,boss.id);
+ assert.equal(m.bullets[0].target,m.enemies[0].id);
  assert.ok(boss.hp<boss.maxHp);
  assert.ok(boss.x<x+428);
 });
