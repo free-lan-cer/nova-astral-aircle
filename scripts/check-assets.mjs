@@ -20,6 +20,7 @@ const assets=[
  ...[...spells,'hit','collect','level','boss'].map(x=>'audio/'+x+'.wav'),
  ...['butterfly','garden','thunder','chain','explosion','bomb','boss-warn','boss-blast'].map(x=>'audio/'+x+'.wav'),
  'audio/afterglow.wav','audio/garden-1.mp3','audio/garden-2.mp3',
+ ...Array.from({length:20},(_,i)=>`audio/stage-${String(i+1).padStart(2,'0')}.mp3`),'audio/boss-battle.mp3',
  ...['woodland','frost','embers','tides','clockwork','boss'].map(id=>'audio/bgm-'+id+'.mp3')
 ];
 for(const asset of assets)await access('public/assets/'+asset);

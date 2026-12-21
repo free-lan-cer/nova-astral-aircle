@@ -1011,7 +1011,7 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
     setTime:(n:number)=>{
       if(!model||model.phase!=='playing')return;
       model.time+=n-model.stageTime;model.stageTime=n;
-      model.step(.02,{x:0,y:0});paintUI(true);
+      model.step(.02,{x:0,y:0});updateMusic();paintUI(true);
     },
     defeatBoss:()=>{
       if(!model?.boss||model.phase!=='playing')return;

@@ -11,18 +11,19 @@ async function advance(page:Page){
 test('new tracks stream on demand, follow biomes and bosses, and preserve pause and mute',async({page})=>{
  test.setTimeout(60000);
  const requested:string[]=[],errors:string[]=[];
- page.on('request',r=>{if(/bgm-.*\.mp3/.test(r.url()))requested.push(r.url())});
+ page.on('request',r=>{if(/stage-\d+\.mp3|boss-battle\.mp3/.test(r.url()))requested.push(r.url())});
  page.on('pageerror',e=>errors.push(String(e)));
  await page.goto('/?harness=1');await expect(page.locator('#start')).toBeEnabled();
  expect(requested).toEqual([]);
  await page.locator('#start').tap();await advance(page);
  const music=page.locator('#battle-music');
- await expect(music).toHaveAttribute('src',/bgm-woodland\.mp3/);
+ await expect(music).toHaveAttribute('src',/stage-02\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  await page.evaluate(()=>(window as any).__NOVA_HARNESS__.setTime(120));
- await expect(music).toHaveAttribute('src',/bgm-woodland\.mp3/);
- await music.dispatchEvent('ended');
- await expect(music).toHaveAttribute('src',/bgm-boss\.mp3/);
+ await expect(music).toHaveAttribute('src',/stage-02\.mp3/);
+ await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().boss)).toBe(true);
+ await music.evaluate((audio:HTMLAudioElement)=>audio.onended?.(new Event('ended')));
+ await expect(music).toHaveAttribute('src',/boss-battle\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(.05);
  await page.locator('#pause').tap();
  const time=await music.evaluate((a:HTMLAudioElement)=>a.currentTime);
@@ -34,20 +35,20 @@ test('new tracks stream on demand, follow biomes and bosses, and preserve pause 
  await page.locator('.top [data-settings]').tap();await page.locator('#bgm').fill('40');
  await page.locator('#settings form button').tap();
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(false);
- await expect(music).toHaveAttribute('src',/bgm-boss\.mp3/);
- for(const file of ['bgm-frost.mp3','bgm-embers.mp3','afterglow.wav','bgm-tides.mp3','bgm-clockwork.mp3']){
+ await expect(music).toHaveAttribute('src',/boss-battle\.mp3/);
+ for(const file of ['stage-03.mp3','stage-04.mp3','stage-05.mp3','stage-06.mp3','stage-07.mp3']){
   await advance(page);await expect(music).toHaveAttribute('src',new RegExp(file.replace('.','\\.')));
   await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  }
- expect(new Set(requested.map(url=>url.split('/').at(-1))).size).toBe(6);
+ expect(new Set(requested.map(url=>url.split('/').at(-1))).size).toBe(7);
  expect(errors).toEqual([]);
 });
 
 test('a missing track falls back to another file without preventing combat',async({page})=>{
- await page.route('**/bgm-woodland.mp3',route=>route.abort());
+ await page.route('**/stage-02.mp3',route=>route.abort());
  await page.goto('/?harness=1');await page.locator('#start').tap();await advance(page);
  const music=page.locator('#battle-music');
- await expect(music).toHaveAttribute('src',/garden-2\.mp3/);
+ await expect(music).toHaveAttribute('src',/bgm-woodland\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  expect(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().phase)).toBe('playing');
 });

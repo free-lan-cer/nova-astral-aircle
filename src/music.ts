@@ -1,29 +1,20 @@
 export const BGM={
  garden1:'audio/garden-1.mp3',garden2:'audio/garden-2.mp3',afterglow:'audio/afterglow.wav',
  woodland:'audio/bgm-woodland.mp3',frost:'audio/bgm-frost.mp3',embers:'audio/bgm-embers.mp3',
- tides:'audio/bgm-tides.mp3',clockwork:'audio/bgm-clockwork.mp3',boss:'audio/bgm-boss.mp3'
+ tides:'audio/bgm-tides.mp3',clockwork:'audio/bgm-clockwork.mp3',boss:'audio/bgm-boss.mp3',
+ stage01:'audio/stage-01.mp3',stage02:'audio/stage-02.mp3',stage03:'audio/stage-03.mp3',stage04:'audio/stage-04.mp3',
+ stage05:'audio/stage-05.mp3',stage06:'audio/stage-06.mp3',stage07:'audio/stage-07.mp3',stage08:'audio/stage-08.mp3',
+ stage09:'audio/stage-09.mp3',stage10:'audio/stage-10.mp3',stage11:'audio/stage-11.mp3',stage12:'audio/stage-12.mp3',
+ stage13:'audio/stage-13.mp3',stage14:'audio/stage-14.mp3',stage15:'audio/stage-15.mp3',stage16:'audio/stage-16.mp3',
+ stage17:'audio/stage-17.mp3',stage18:'audio/stage-18.mp3',stage19:'audio/stage-19.mp3',stage20:'audio/stage-20.mp3',
+ bossBattle:'audio/boss-battle.mp3'
 } as const;
 export type MusicId=keyof typeof BGM;
 export interface MusicContext {stage:number;map:string;boss:boolean;phase:string}
+const stageTrack=(stage:number):MusicId=>`stage${String(Math.max(0,Math.min(19,stage))+1).padStart(2,'0')}` as MusicId;
 export function stagePlaylist(context:MusicContext):readonly MusicId[]{
- if(context.boss)return context.stage>=10?['boss','afterglow']:['boss','embers'];
- if(context.stage===11)return ['frost','clockwork'];
- if(context.stage===14)return ['garden2','woodland'];
- if(context.stage===17||context.stage===19)return ['afterglow','clockwork'];
- const biome=context.map.split('/').at(-1)?.replace('.webp','');
- switch(biome){
-  case 'sanctuary':return ['garden1','garden2','woodland'];
-  case 'grove':return ['woodland','garden2'];
-  case 'glacier':return ['frost','tides'];
-  case 'embers':return ['embers','clockwork'];
-  case 'eclipse':return ['afterglow','clockwork'];
-  case 'lagoon':return ['tides','woodland'];
-  case 'clock':return ['clockwork','afterglow'];
-  case 'roses':return ['woodland','afterglow'];
-  case 'storm':return ['embers','frost'];
-  case 'observatory':return ['clockwork','garden2'];
-  default:return ['woodland','garden1'];
- }
+ if(context.boss)return ['bossBattle'];
+ return [stageTrack(context.stage)];
 }
 
 // Stream only the current track. The normal stage track is allowed to finish before
@@ -41,7 +32,16 @@ export class Soundtrack {
   this.audio=audio;this.url=url;
   audio.preload='none';
   audio.onended=()=>{if(this.canPlay)this.next()};
-  audio.onerror=()=>{if(this.current){this.failed.add(this.current);if(this.canPlay)this.next()}};
+  audio.onerror=()=>{
+   if(!this.current)return;
+   this.failed.add(this.current);
+   if(this.canPlay){
+    // A newly added campaign track may be absent from an older deployment.
+    // Keep combat audible with the legacy woodland track instead of retrying forever.
+    if(this.playlist.length===1)this.playlist=['woodland'];
+    this.cursor=0;this.current=null;this.next();
+   }
+  };
  }
  reset(){this.audio.pause();this.context=null;this.group='';this.cursor=0;this.current=null;this.playlist=[];this.bossPending=false;this.bossMode=false;this.failed.clear()}
  update(context:MusicContext|null,gain:number,hidden=false){
