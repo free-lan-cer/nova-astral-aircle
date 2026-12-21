@@ -26,7 +26,11 @@ test('stage and boss transitions change sources, volume and pause preserve the c
  player.update({...field(),phase:'paused'},.4);assert.equal(audio.paused,true);assert.equal(audio.currentTime,17);
  player.update(field(),.4);assert.equal(audio.paused,false);assert.equal(audio.currentTime,17);
  player.update(field('glacier',2),.4);assert.equal(audio.src,'/nova/'+BGM.frost);
- player.update({...field('glacier',2),boss:true},.4);assert.equal(audio.src,'/nova/'+BGM.boss);
+ player.update({...field('glacier',2),boss:true},.4);
+ assert.equal(audio.src,'/nova/'+BGM.frost);
+ assert.equal(audio.playbackRate,1);
+ audio.onended!();
+ assert.equal(audio.src,'/nova/'+BGM.boss);
  assert.ok(audio.playbackRate>1);
 });
 test('ended rotates through the current playlist and does not keep playing when muted or hidden',()=>{

@@ -20,6 +20,8 @@ test('new tracks stream on demand, follow biomes and bosses, and preserve pause 
  await expect(music).toHaveAttribute('src',/bgm-woodland\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  await page.evaluate(()=>(window as any).__NOVA_HARNESS__.setTime(120));
+ await expect(music).toHaveAttribute('src',/bgm-woodland\.mp3/);
+ await music.dispatchEvent('ended');
  await expect(music).toHaveAttribute('src',/bgm-boss\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(.05);
  await page.locator('#pause').tap();
