@@ -1,4 +1,20 @@
 import {test,expect} from '@playwright/test';
+test('held movement resumes after leveling and Space casts starstep',async({page})=>{
+ await page.goto('/?harness=1');
+ await page.locator('#start').click();
+ await page.keyboard.down('d');
+ await page.evaluate(()=>{
+  const api=(window as any).__NOVA_HARNESS__;
+  api.grantXP(api.snapshot().xpNeed);
+ });
+ await expect(page.locator('#upgrade')).toBeVisible();
+ const before=await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().player.x);
+ await page.locator('.choice').first().click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().player.x)).toBeGreaterThan(before+5);
+ await page.keyboard.up('d');
+ await page.keyboard.press('Space');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().evadeCooldown)).toBeGreaterThan(5);
+});
 test('WASD and arrow keys turn the mage and fire along all eight headings',async({page},testInfo)=>{
  const errors:string[]=[];
  page.on('pageerror',e=>errors.push(String(e)));

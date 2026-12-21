@@ -311,7 +311,7 @@ function toTitle(){
  started=false;model=null;keys.clear();scene?.resetVisuals();updateMusic();
  show('title',true);renderBest();renderPreparation();paintUI(true);
 }
-function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true);keys.clear()}}
+function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true)}}
 function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();updateMusic();paintUI(true)}}
 btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;
 const evade=()=>{if(model?.evade())paintUI()};
@@ -321,6 +321,11 @@ btn('next-stage').onclick=()=>{if(model?.advanceStage()){keys.clear();paintUI(tr
 const controlKey=(e:KeyboardEvent)=>/^Key[WASD]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
 document.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return;
+ if(e.code==='Space'&&model?.phase==='playing'){
+   e.preventDefault();
+   if(!e.repeat)evade();
+   return;
+ }
  const k=controlKey(e);if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','1','2','3'].includes(k)&&started)e.preventDefault();
  if(e.repeat&&['escape','q','1','2','3'].includes(k))return;
  keys.add(k);if(k==='escape')pause();if(model?.phase==='upgrade'&&['1','2','3'].includes(k)){const id=model.options[Number(k)-1];if(id)select(id)}

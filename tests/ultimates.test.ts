@@ -39,7 +39,7 @@ for(const id of ultimateIds)test(id+' runs on combat time, respects cooldown and
 test('overlapping defensive ultimates use the strongest reduction, not multiplied immunity',()=>{
  const m=game('sun');m.learned.push('bastion');m.awaken();m.ultimateId='bastion';m.awaken();
  m.spawn('construct',{x:m.player.x+5,y:m.player.y});m.enemies[0].hp=100000;
- m.step(.05,idle);assert.equal(m.player.hp,97);
+ m.step(.05,idle);assert.equal(m.player.hp,98);
 });
 test('black hole pulls regular enemies, respects boss position and expires on stage change',()=>{
   const m=game('void'),{x,y}=m.player;
@@ -64,7 +64,7 @@ test('meteor prioritizes boss over closest enemy and deals splash damage',()=>{
 test('prominence follows the player and reduces contact damage',()=>{
   const m=game('sun'),{x,y}=m.player;
   m.spawn('construct',{x:x+5,y});m.awaken();m.step(.05,{x:1,y:0});
-  assert.equal(m.player.hp,96);
+  assert.equal(m.player.hp,97);
   assert.equal(m.activeUltimate?.center.x,m.player.x);
 });
 test('lightning stuns eight separate targets',()=>{

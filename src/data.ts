@@ -187,10 +187,10 @@ export const PASSIVES={
 export type PassiveId=keyof typeof PASSIVES;
 export type UpgradeId=SpellId|PassiveId|`evolve:${SpellId}`;
 export const ENEMIES={
- runner:{name:'황혼 추적자',hp:48,speed:112,radius:18,xp:6,damage:10},
- wisp:{name:'그림자 정령',hp:23,speed:60,radius:19,xp:4,damage:6},
- construct:{name:'수정 수호체',hp:68,speed:41,radius:25,xp:9,damage:12},
- eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:34,radius:54,xp:50,damage:20}
+ runner:{name:'황혼 추적자',hp:48,speed:112,radius:18,xp:6,damage:9},
+ wisp:{name:'그림자 정령',hp:23,speed:60,radius:19,xp:4,damage:5},
+ construct:{name:'수정 수호체',hp:68,speed:41,radius:25,xp:9,damage:10},
+ eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:34,radius:54,xp:50,damage:18}
 } as const;
 export type EnemyKind=keyof typeof ENEMIES;
 export const LYRA_SHEET={path:'characters/lyra-directions.webp',frameSize:192};

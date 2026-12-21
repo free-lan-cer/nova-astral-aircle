@@ -166,7 +166,7 @@ test('passive bonuses affect combat, gem reach and fractional XP without advanci
  m.enemies[0].hp=m.enemies[0].maxHp=2*hit+2;
  m.gems.push({x:p.x-170,y:p.y,id:200,value:5});
  m.step(.025,idle);
- assert.equal(p.hp,91);
+ assert.equal(p.hp,93);
  assert.equal(m.enemies[0].hp,hit+2);
  assert.ok(m.gems[0].x>p.x-170);
  for(let i=0;i<27;i++)m.step(.025,idle);
@@ -176,10 +176,10 @@ test('passive bonuses affect combat, gem reach and fractional XP without advanci
  assert.equal(m.xp,19);
  m.togglePause();
  for(let i=0;i<201;i++)m.step(.025,idle);
- assert.equal(p.hp,82);
+ assert.equal(p.hp,86);
  m.togglePause();
  for(let i=0;i<161;i++)m.step(.025,idle);
- assert.equal(p.hp,84);
+ assert.equal(p.hp,88);
 });
 test('each stage boss telegraphs distinct danger zones, a single dodge prevents damage',()=>{
  for(const [i,stage] of STAGES.entries()){
