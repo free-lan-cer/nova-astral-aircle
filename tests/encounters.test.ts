@@ -8,7 +8,7 @@ import {STAGES,NORMAL_STAGES,HARD_STAGES,gemValue,ENEMIES} from '../src/data.ts'
 const idle={x:0,y:0};
 
 test('easy opening is preserved while middle and late waves escalate with short breathers',()=>{
- assert.equal(encounterPlan(10,0,20).spawnScale,1.25);
+ assert.equal(encounterPlan(10,0,20).spawnScale,1.2);
  const early=encounterPlan(10,0,20),middle=encounterPlan(10,4,80),late=encounterPlan(10,9,132);
  assert.ok(middle.spawnScale>early.spawnScale);assert.ok(late.spawnScale>middle.spawnScale);
  assert.ok(late.surge);const rest=encounterPlan(10,9,156);assert.ok(rest.breather);
@@ -57,8 +57,8 @@ test('normal pressure climbs smoothly through the early and middle stages',()=>{
  }
 });
 
-test('late populations cap at 360, 420 and 480, reserving a slot for the boss',()=>{
- for(const [stages,limit] of [[STAGES,360],[NORMAL_STAGES,420],[HARD_STAGES,480]] as const){
+test('late populations use the reduced caps, reserving a slot for the boss',()=>{
+ for(const [stages,limit] of [[STAGES,328],[NORMAL_STAGES,364],[HARD_STAGES,455]] as const){
   const m=new GameModel(12,stages);m.stageIndex=stages.length-1;m.stageTime=140;
   for(let i=0;i<600;i++)m.spawn('wisp');
   assert.equal(m.enemyLimit,limit);assert.equal(m.enemies.length,limit);
