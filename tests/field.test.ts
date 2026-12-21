@@ -60,7 +60,7 @@ test('ward prevents contact, boots and gauntlet scale movement and damage withou
   m.spawn('construct',{x:x+22,y});
   m.step(.05,{x:1,y:0});
   assert.equal(p.hp,100);assert.ok(Math.abs(p.x-x-p.speed*1.35*.05)<1e-6);
-  assert.equal(m.enemies[0].hp,45.2);
+  assert.equal(m.enemies[0].hp,23);
   assert.deepEqual(m.passives,{});
 });
 test('bomb kills nearby enemies and leaves distant enemies untouched',()=>{

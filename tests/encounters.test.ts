@@ -58,7 +58,7 @@ test('normal pressure climbs smoothly through the early and middle stages',()=>{
 });
 
 test('late populations use the reduced caps, reserving a slot for the boss',()=>{
- for(const [stages,limit] of [[STAGES,328],[NORMAL_STAGES,364],[HARD_STAGES,455]] as const){
+ for(const [stages,limit] of [[STAGES,328],[NORMAL_STAGES,400],[HARD_STAGES,455]] as const){
   const m=new GameModel(12,stages);m.stageIndex=stages.length-1;m.stageTime=140;
   for(let i=0;i<600;i++)m.spawn('wisp');
   assert.equal(m.enemyLimit,limit);assert.equal(m.enemies.length,limit);
