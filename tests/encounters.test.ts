@@ -18,23 +18,41 @@ test('easy opening is preserved while middle and late waves escalate with short 
 
 test('the second boss briefly eases ordinary reinforcements until the first ultimate is learned',()=>{
  for(const stageCount of [15,20]){
-  const before=encounterPlan(stageCount,1,119),after=encounterPlan(stageCount,1,120);
-  assert.ok(after.spawnScale<before.spawnScale*.85);
-  assert.ok(after.enemyLimit-before.enemyLimit<=1);
+  const early=encounterPlan(stageCount,1,89),preBoss=encounterPlan(stageCount,1,119),after=encounterPlan(stageCount,1,120);
+  const sameTimeNextStage=encounterPlan(stageCount,2,119);
+  assert.ok(preBoss.spawnScale<sameTimeNextStage.spawnScale*.9);
+  assert.ok(preBoss.spawnScale<early.spawnScale*1.2);
+  assert.ok(after.spawnScale<preBoss.spawnScale);
+  assert.ok(after.enemyLimit-preBoss.enemyLimit<=1);
  }
  assert.ok(encounterPlan(10,1,120).spawnScale>encounterPlan(10,1,119).spawnScale*.85);
  assert.ok(encounterPlan(15,2,120).spawnScale>encounterPlan(15,1,120).spawnScale);
 });
 
+test('touch input slightly eases crowd pressure and enemy pursuit',()=>{
+ const desktop=new GameModel(12,NORMAL_STAGES,undefined,false);
+ const touch=new GameModel(12,NORMAL_STAGES,undefined,true);
+ for(const model of [desktop,touch]){model.stageIndex=1;model.stageTime=110;model.spawnTimer=9999;model.bossSpawned=true;model.spells={}}
+ assert.ok(touch.encounter.spawnScale<desktop.encounter.spawnScale);
+ assert.ok(touch.encounter.speedScale<desktop.encounter.speedScale);
+ const bossSpeed=(model:GameModel)=>{
+  model.spawn('eclipse',{x:model.player.x+400,y:model.player.y});
+  const boss=model.boss!,start=boss.x;
+  model.step(.025,idle);
+  return start-boss.x;
+ };
+ assert.ok(bossSpeed(touch)<bossSpeed(desktop));
+});
+
 test('normal pressure climbs smoothly through the early and middle stages',()=>{
- const first=encounterPlan(15,0,100),second=encounterPlan(15,1,100),third=encounterPlan(15,2,100),fourth=encounterPlan(15,3,100);
+ const first=encounterPlan(15,0,80),second=encounterPlan(15,1,80),third=encounterPlan(15,2,80),fourth=encounterPlan(15,3,80);
  assert.ok(first.spawnScale<second.spawnScale);
  assert.ok(second.spawnScale<third.spawnScale);
  assert.ok(third.spawnScale<fourth.spawnScale);
  assert.ok(third.speedScale<fourth.speedScale);
  assert.ok(third.runnerChance<fourth.runnerChance);
  for(let stage=3;stage<7;stage++){
-  const prior=encounterPlan(15,stage-1,100),next=encounterPlan(15,stage,100);
+  const prior=encounterPlan(15,stage-1,80),next=encounterPlan(15,stage,80);
   assert.ok(next.spawnScale/prior.spawnScale<1.16);
  }
 });

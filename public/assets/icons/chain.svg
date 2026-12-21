@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="연쇄번개">
+  <defs>
+    <radialGradient id="bg"><stop stop-color="#183c62"/><stop offset="1" stop-color="#08182b"/></radialGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="2"/></filter>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="13" fill="url(#bg)" stroke="#5d90ae" stroke-width="2"/>
+  <path d="M11 45 26 25 37 34 54 14" fill="none" stroke="#6ceeff" stroke-width="9" stroke-linecap="round" filter="url(#glow)" opacity=".65"/>
+  <path d="M11 45 26 25 37 34 54 14" fill="none" stroke="#b9fbff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="11" cy="45" r="4" fill="#efffff"/><circle cx="37" cy="34" r="3.5" fill="#efffff"/><circle cx="54" cy="14" r="4" fill="#efffff"/>
+</svg>

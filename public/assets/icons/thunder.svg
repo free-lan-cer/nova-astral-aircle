@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="번개 고리">
+  <defs><radialGradient id="bg"><stop stop-color="#352257"/><stop offset="1" stop-color="#10172d"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="2.3"/></filter></defs>
+  <rect x="2" y="2" width="60" height="60" rx="13" fill="url(#bg)" stroke="#9573c6" stroke-width="2"/>
+  <circle cx="32" cy="32" r="17" fill="none" stroke="#b37bfa" stroke-width="8" filter="url(#glow)" opacity=".8"/>
+  <circle cx="32" cy="32" r="17" fill="none" stroke="#d7adff" stroke-width="3" stroke-dasharray="10 3 6 3"/>
+  <path d="m34 13-10 21h9l-3 17 13-24h-9z" fill="#f7e8ff" stroke="#b87dff" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

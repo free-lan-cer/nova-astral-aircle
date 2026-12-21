@@ -83,15 +83,20 @@ export class GameModel {
   private spellTimers:Partial<Record<SpellId,number>>={};
   private enemyGrid=new EnemyGrid();
   readonly bonuses:GlobalBonuses;
-  constructor(seed=73189,stages:readonly [Stage,...Stage[]]=STAGES,bonuses:GlobalBonuses=noBonuses()){
+  readonly mobileAssist:boolean;
+  constructor(seed=73189,stages:readonly [Stage,...Stage[]]=STAGES,bonuses:GlobalBonuses=noBonuses(),mobileAssist=false){
     this.bonuses={...bonuses};
+    this.mobileAssist=mobileAssist;
     this.rngState=seed>>>0;
     this.stages=stages;
     this.field=new Field();
     this.centerPlayer();
   }
   get stage(){return this.stages[this.stageIndex]}
-  get encounter(){return encounterPlan(this.stages.length,this.stageIndex,this.stageTime)}
+  get encounter(){
+    const plan=encounterPlan(this.stages.length,this.stageIndex,this.stageTime);
+    return this.mobileAssist?{...plan,spawnScale:plan.spawnScale*.94,speedScale:plan.speedScale*.92,runnerChance:plan.runnerChance*.9}:plan;
+  }
   get enemyLimit(){return this.encounter.enemyLimit}
   get facingAngle(){return this.player.facing*TURN}
   private centerPlayer(){
@@ -721,7 +726,7 @@ export class GameModel {
       const isBoss=e.kind==='eclipse';
       const pursuit=isBoss?clamp((d-180)/320,0,1)*100:0;
       const slow=e.slow>0?(isBoss?.8:.52):1;
-      const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*slow*(1+this.stageTime/1200):
+      const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
         Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
       if((e.kind!=='eclipse'||this.bossPulse>1)&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;

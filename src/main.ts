@@ -238,11 +238,18 @@ settings.onclose=()=>{
   resumeOnClose=false;
 };
 const gain={bgm:1,sfx:1};
+const installedApp=matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const audioStoragePrefix=installedApp?'nova-app-':'nova-';
+if(installedApp){
+  const note=document.createElement('p');
+  note.textContent='설치 앱은 다른 앱의 음악을 위해 기본 무음으로 시작합니다. 게임 소리를 켜면 기기에 따라 다른 앱의 재생이 멈출 수 있습니다.';
+  settings.append(note);
+}
 for(const id of ['bgm','sfx'] as const){
   const input=el<HTMLInputElement>(id);
   let saved=null;
-  try{saved=localStorage.getItem('nova-'+id)}catch{}
-  input.value=saved??'100';
+  try{saved=localStorage.getItem(audioStoragePrefix+id)}catch{}
+  input.value=saved??(installedApp?'0':'100');
   const sync=()=>{
     gain[id]=input.valueAsNumber/100;
     input.nextElementSibling!.textContent=input.value+'%';
@@ -250,7 +257,7 @@ for(const id of ['bgm','sfx'] as const){
   sync();
   input.oninput=()=>{
     sync();
-    try{localStorage.setItem('nova-'+id,input.value)}catch{}
+    try{localStorage.setItem(audioStoragePrefix+id,input.value)}catch{}
     if(id==='sfx')scene?.sound.setVolume(gain.sfx);
     else updateMusic();
   };
@@ -296,7 +303,7 @@ function start(){
  root.classList.remove('home');
  keyboardMovement.reset();
  runDifficulty=currentDifficulty();victoryId=crypto.randomUUID();runTP=0;
- lastPlayed.clear();soundtrack.reset();model=new GameModel(undefined,runDifficulty==='hard'?HARD_STAGES:runDifficulty==='normal'?NORMAL_STAGES:STAGES,profileBonuses(profile));lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
+ lastPlayed.clear();soundtrack.reset();model=new GameModel(undefined,runDifficulty==='hard'?HARD_STAGES:runDifficulty==='normal'?NORMAL_STAGES:STAGES,profileBonuses(profile),matchMedia('(pointer: coarse)').matches);lastNotice='';noticeTime=-100;el('notifications').textContent='';started=true;scene.resetVisuals();show('title',false);show('result',false);show('pause-panel',false);show('upgrade',false);btn('pause').disabled=false;keys.clear();updateMusic();paintUI(true)
 }
 function toTitle(){
  saveProfile();
@@ -324,7 +331,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&model?.pha
 let lastPhase='',lastNotice='',noticeTime=-100;
 function icon(key:string){
   if(key==='garden')return `<img src="${asset('effects/ult-ice.webp')}" alt="">`;
-  if(key==='thunder'||key==='chain')return `<img src="${asset('effects/ult-storm.webp')}" alt="">`;
+  if(key==='thunder'||key==='chain')return `<img src="${asset('icons/'+key+'.svg')}" alt="">`;
   const extension=key in SPELLS?'.webp':key in PASSIVES&&key!=='vigor'&&key!=='haste'?'.svg':'.png';
   return `<img src="${asset('icons/'+key+extension)}" alt="">`;
 }

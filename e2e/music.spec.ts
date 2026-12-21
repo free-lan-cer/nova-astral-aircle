@@ -49,3 +49,28 @@ test('a missing track falls back to another file without preventing combat',asyn
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  expect(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().phase)).toBe('playing');
 });
+
+test('installed app starts silent for other audio and can opt in to game sound',async({page})=>{
+ await page.addInitScript(()=>{
+  const original=window.matchMedia.bind(window);
+  window.matchMedia=(query:string)=>query.includes('display-mode')
+   ?new Proxy(original(query),{get(target,property){
+     if(property==='matches')return true;
+     const value=Reflect.get(target,property,target);
+     return typeof value==='function'?value.bind(target):value;
+    }}):original(query);
+ });
+ await page.goto('/?harness=1');
+ await expect(page.locator('#start')).toBeEnabled();
+ await expect(page.locator('#bgm')).toHaveValue('0');
+ await expect(page.locator('#sfx')).toHaveValue('0');
+ await page.locator('#start').tap();
+ await expect(page.locator('#battle-music')).toHaveJSProperty('paused',true);
+ await page.locator('.top [data-settings]').tap();
+ await page.locator('#bgm').fill('40');
+ await page.locator('#settings form button').tap();
+ await expect.poll(()=>page.locator('#battle-music').evaluate((audio:HTMLAudioElement)=>audio.paused)).toBe(false);
+ await page.reload();
+ await expect(page.locator('#bgm')).toHaveValue('40');
+ await expect(page.locator('#sfx')).toHaveValue('0');
+});

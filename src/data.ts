@@ -131,7 +131,8 @@ const beyond=[
 ] as const;
 function normalStage(s:Stage,index:number):Stage{
  const opening=index<3;
- return {...s,health:s.health*(opening?1.07:1.12),bossHp:Math.round(s.bossHp*(opening?.93:1.01)),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.93)}))};
+ const bossScale=index===1?.88:index===2?.90:opening?.93:1.01;
+ return {...s,health:s.health*(opening?1.07:1.12),bossHp:Math.round(s.bossHp*bossScale),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.93)}))};
 }
 export const NORMAL_STAGES:readonly [Stage,...Stage[]]=[
  normalStage(STAGES[0],0),...STAGES.slice(1).map((s,i)=>normalStage(s,i+1)),
