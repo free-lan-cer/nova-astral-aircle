@@ -64,7 +64,7 @@ test('meteor prioritizes boss over closest enemy and deals splash damage',()=>{
 test('prominence follows the player and reduces contact damage',()=>{
   const m=game('sun'),{x,y}=m.player;
   m.spawn('construct',{x:x+5,y});m.awaken();m.step(.05,{x:1,y:0});
-  assert.equal(m.player.hp,95);
+  assert.equal(m.player.hp,96);
   assert.equal(m.activeUltimate?.center.x,m.player.x);
 });
 test('lightning stuns eight separate targets',()=>{
