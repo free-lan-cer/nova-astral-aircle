@@ -77,7 +77,7 @@ test('returning blade hits once per leg and returns to a moving player',()=>{
  const e=m.enemies[0];e.hp=500;
  m.step(.025,{x:1,y:0});
  for(let i=1;i<45;i++)m.step(.025,{x:0,y:.1});
- assert.equal(e.hp,500-2*36);
+ assert.equal(e.hp,500-2*SPELLS.sunwheel.damage);
  assert.equal(m.bullets.length,0);
 });
 
@@ -205,7 +205,7 @@ test('ten three-minute encounters have progressively denser waves and stronger b
    assert.equal(s.duration,180);
    assert.equal(s.bossAt,120);assert.ok(s.wavesEnd<=180);
    assert.ok(s.bossHp>=1900);
-   if(i>0){assert.ok(s.bossHp>STAGES[i-1].bossHp);assert.ok(s.bossHp/STAGES[i-1].bossHp<1.65)}
+   if(i>0){assert.ok(s.bossHp>STAGES[i-1].bossHp);assert.ok(s.bossHp/STAGES[i-1].bossHp<1.35)}
    assert.equal(s.waves.at(-1)?.at,s.bossAt);
    for(const wave of s.waves){
      assert.ok(wave.interval>0&&wave.count>0);
@@ -218,7 +218,7 @@ test('all campaign boss curves increase smoothly, including difficulty extension
  for(const campaign of [STAGES,NORMAL_STAGES,HARD_STAGES]){
   for(let i=1;i<campaign.length;i++){
    assert.ok(campaign[i].bossHp>campaign[i-1].bossHp);
-   assert.ok(campaign[i].bossHp/campaign[i-1].bossHp<1.65);
+   assert.ok(campaign[i].bossHp/campaign[i-1].bossHp<1.35);
   }
  }
  assert.ok(STAGES[1].health/STAGES[0].health<1.35);
@@ -229,7 +229,7 @@ test('second normal boss leaves room for pre-ultimate attacks',()=>{
  m.stageIndex=1;m.stageTime=120;m.time=300;m.spells={star:1,orbit:4,frost:3};
  m.spawnTimer=1000;m.player.hitCooldown=1000;m.player.facing=0;
  m.spawn('eclipse',{x:m.player.x+130,y:m.player.y});m.bossSpawned=true;
- assert.equal(m.boss!.hp,3135);
+ assert.equal(m.boss!.hp,NORMAL_STAGES[1].bossHp);
  for(let i=0;i<2400&&m.boss;i++)m.step(.025,idle);
  assert.equal(m.bossDefeated,true);
  assert.ok(m.stageTime<160);
