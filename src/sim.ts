@@ -169,7 +169,7 @@ export class GameModel {
     }
     const p=pos??this.spawnPoint(),base=ENEMIES[kind];
     const swarmHealth=kind==='wisp'?this.encounter.wispHealth:1;
-    const hp=kind==='eclipse'?this.stage.bossHp:Math.round(base.hp*this.stage.health*(1+this.stageTime/380)*swarmHealth);
+      const hp=kind==='eclipse'?this.stage.bossHp:Math.round(base.hp*this.stage.health*(.96+this.stageTime/430)*swarmHealth);
     this.enemies.push({id:this.nextId++,kind,x:p.x,y:p.y,hp,maxHp:hp,slow:0,stun:0,bladeDelay:0,stride:0,moving:false,left:p.x>this.player.x});
   }
   private spawnPoint():Vec{
@@ -670,7 +670,7 @@ export class GameModel {
       this.sounds.push('boss-warn');
     }
     if(this.bossPulse<=0){
-      this.bossPulse=Math.max(3.3,5.4-this.stageIndex*.16)-(boss.hp<boss.maxHp*.4?.25:0);
+      this.bossPulse=Math.max(3.5,5.7-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
       for(const z of this.warningZones){
         this.pushFX(z.x,z.y,z.r,0xff718d,.6,'burst',0,0,'boss');
         if(sq(this.player.x-z.x,this.player.y-z.y)<z.r*z.r)this.hurt(22+this.stageIndex*2);

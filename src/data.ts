@@ -15,7 +15,7 @@ function stage(spec:Omit<Stage,'duration'|'wavesEnd'|'bossAt'|'health'|'bossHp'>
  const index=stageNumber++;
  const last=spec.waves.at(-1)!.at;
  return {...spec,duration:STAGE_SECONDS,wavesEnd:STAGE_SECONDS-5,
-  health:Math.round((1+index*.29+index*index*.012)*1000)/1000,
+  health:Math.round((1+index*.27+index*index*.010)*1000)/1000,
   bossHp:index===1?3750:index===2?6000:2900+index*1500+index*index*100,bossAt:BOSS_SECONDS,
   waves:spec.waves.map((w,i)=>({...w,at:Math.round(w.at/last*BOSS_SECONDS),
     interval:w.count/((1.05+index*.66)*(1+i*.15))}))};
@@ -132,7 +132,7 @@ const beyond=[
 function normalStage(s:Stage,index:number):Stage{
  const opening=index<3;
  const bossScale=index===1?.88:index===2?.90:opening?.93:1.01;
- return {...s,health:s.health*(opening?1.07:1.12),bossHp:Math.round(s.bossHp*bossScale),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.93)}))};
+ return {...s,health:s.health*(opening?1.05:1.09),bossHp:Math.round(s.bossHp*bossScale*.95),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.96)}))};
 }
 export const NORMAL_STAGES:readonly [Stage,...Stage[]]=[
  normalStage(STAGES[0],0),...STAGES.slice(1).map((s,i)=>normalStage(s,i+1)),
@@ -147,8 +147,8 @@ const finalFrontiers=[
  ['마지막 별문','밤의 종결자',9,0xeaa7f2]
 ] as const;
 function hardStage(s:Stage):Stage{
- return {...s,health:s.health*1.12,speed:s.speed*1.04,bossHp:Math.round(s.bossHp*1.1),
-   waves:s.waves.map(w=>({...w,interval:w.interval*.92}))};
+ return {...s,health:s.health*1.09,speed:s.speed*1.025,bossHp:Math.round(s.bossHp*1.06),
+   waves:s.waves.map(w=>({...w,interval:w.interval*.95}))};
 }
 export const HARD_STAGES:readonly [Stage,...Stage[]]=[
  hardStage(NORMAL_STAGES[0]),...NORMAL_STAGES.slice(1).map(hardStage),
