@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GameModel} from '../src/sim.ts';
-import {EVASION,STAGES} from '../src/data.ts';
+import {EVASION,STAGES,BOSS_WARNING_SECONDS} from '../src/data.ts';
 const idle={x:0,y:0};
 function sandbox(){const m=new GameModel(12);m.spells={};m.spawnTimer=1000;return m}
 
@@ -27,9 +27,9 @@ test('starstep clamps to the map, charges only for movement and freezes while pa
 });
 test('a late starstep avoids the stage two boss blast and contact only during its brief immunity',()=>{
   const m=new GameModel(12,[STAGES[1]]);m.spells={};m.spawnTimer=1000;m.bossSpawned=true;
-  m.player.facing=0;m.spawn('eclipse',{x:m.player.x+220,y:m.player.y});m.bossPulse=1.01;
+  m.player.facing=0;m.spawn('eclipse',{x:m.player.x+220,y:m.player.y});m.bossPulse=BOSS_WARNING_SECONDS+.01;
   m.step(.025,idle);assert.equal(m.fx.filter(f=>f.kind==='warn').length,2);
-  for(let i=0;i<32;i++)m.step(.025,idle);
+  for(let i=0;i<Math.round((BOSS_WARNING_SECONDS-.2)/.025);i++)m.step(.025,idle);
   assert.equal(m.evade(),true);
   for(let i=0;i<10;i++)m.step(.025,idle);
   assert.equal(m.player.hp,100);assert.ok(m.fx.some(f=>f.spell==='boss'));

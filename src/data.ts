@@ -8,13 +8,14 @@ export interface Stage {
 }
 export const STAGE_SECONDS=180;
 export const BOSS_SECONDS=120;
+export const BOSS_WARNING_SECONDS=1.35;
 export const STAGE_RECOVERY=.6; // fraction of missing HP restored on a cleared stage
 export const gemValue=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
 let stageNumber=0;
 function stage(spec:Omit<Stage,'duration'|'wavesEnd'|'bossAt'|'health'|'bossHp'>):Stage{
  const index=stageNumber++;
  const last=spec.waves.at(-1)!.at;
- return {...spec,duration:STAGE_SECONDS,wavesEnd:STAGE_SECONDS-5,
+ return {...spec,width:Math.round(spec.width*.85),height:Math.round(spec.height*.92),duration:STAGE_SECONDS,wavesEnd:STAGE_SECONDS-5,
   health:Math.round((1+index*.22+index*index*.008)*1000)/1000,
   bossHp:2900+index*640+index*index*130,bossAt:BOSS_SECONDS,
   waves:spec.waves.map((w,i)=>({...w,at:Math.round(w.at/last*BOSS_SECONDS),

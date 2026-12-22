@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameModel } from '../src/sim.ts';
-import { W,H,STAGES,NORMAL_STAGES,HARD_STAGES,SPELLS,type SpellId } from '../src/data.ts';
+import { W,H,STAGES,NORMAL_STAGES,HARD_STAGES,SPELLS,BOSS_WARNING_SECONDS,type SpellId } from '../src/data.ts';
 
 const idle={x:0,y:0};
 test('normal and hard open with greater wave pressure than easy',()=>{
@@ -126,10 +126,13 @@ test('comet explodes on impact only, arrow does not splash',()=>{
 test('boss warning and blast share the same centre while the player moves',()=>{
  const m=new GameModel();
  m.field.items=[]; // Keep the dodge path clear of level-up pickups.
- m.stageTime=m.stage.bossAt;m.bossPulse=1.01;
+ m.stageTime=m.stage.bossAt;m.bossPulse=BOSS_WARNING_SECONDS+.01;
  m.step(.025,idle);
  const warning=m.fx.find(f=>f.kind==='warn')!;
  for(let i=0;i<40;i++)m.step(.025,{x:-1,y:1});
+ assert.ok(m.fx.includes(warning));
+ assert.ok(!m.fx.some(f=>f.spell==='boss'));
+ for(let i=40;i<Math.ceil(BOSS_WARNING_SECONDS/.025);i++)m.step(.025,{x:-1,y:1});
  const blast=m.fx.find(f=>f.kind==='burst'&&f.r===155)!;
  assert.equal(blast.x,warning.x);assert.equal(blast.y,warning.y);
 });
@@ -184,12 +187,12 @@ test('passive bonuses affect combat, gem reach and fractional XP without advanci
 test('each stage boss telegraphs distinct danger zones, a single dodge prevents damage',()=>{
  for(const [i,stage] of STAGES.entries()){
    const m=new GameModel(123,[stage]);
-   m.stageTime=stage.bossAt;m.bossPulse=1.01;
+   m.stageTime=stage.bossAt;m.bossPulse=BOSS_WARNING_SECONDS+.01;
    m.step(.025,idle);
    const warnings=m.fx.filter(f=>f.kind==='warn');
    assert.equal(warnings.length,[1,2,5,5,8,7,9,9,11,13][i]);
    m.player.x=35;m.player.y=35;
-   for(let tick=0;tick<40;tick++)m.step(.025,idle);
+   for(let tick=0;tick<Math.ceil(BOSS_WARNING_SECONDS/.025);tick++)m.step(.025,idle);
    const blasts=m.fx.filter(f=>f.kind==='burst');
    const positions=(zones:typeof m.fx)=>zones.map(({x,y,r})=>[x,y,r]);
    assert.deepEqual(positions(blasts),positions(warnings));
@@ -236,7 +239,7 @@ test('second normal boss leaves room for pre-ultimate attacks',()=>{
  const warning=new GameModel(1,NORMAL_STAGES);
  warning.stageIndex=1;warning.stageTime=120;warning.bossSpawned=true;
  warning.spawn('eclipse',{x:warning.player.x+140,y:warning.player.y});
- warning.bossPulse=1.01;warning.step(.025,idle);
+ warning.bossPulse=BOSS_WARNING_SECONDS+.01;warning.step(.025,idle);
  assert.deepEqual(warning.fx.filter(f=>f.kind==='warn').map(f=>f.r),[82,110]);
 });
 test('each attack and awakening queues its own cue, including contact with the orbit',()=>{

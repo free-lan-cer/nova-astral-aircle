@@ -3,7 +3,7 @@ import { Ultimate, ultimateIds, ULTIMATES, type UltimateId } from './ultimates.t
 import {noBonuses,type GlobalBonuses} from './talismans.ts';
 import {encounterPlan,type EncounterPlan} from './encounters.ts';
 import {EnemyGrid} from './enemy-grid.ts';
-import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,EVASION,STAGE_RECOVERY,ENEMIES,SPELLS,W,H,gemValue,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
+import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,EVASION,STAGE_RECOVERY,BOSS_WARNING_SECONDS,ENEMIES,SPELLS,W,H,gemValue,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
 export interface Vec {x:number;y:number}
 export interface MovementInput extends Vec {facing?:number}
 export interface Enemy extends Vec {id:number;kind:EnemyKind;hp:number;maxHp:number;slow:number;stun:number;bladeDelay:number;stride:number;moving:boolean;left:boolean}
@@ -596,7 +596,7 @@ export class GameModel {
   private bossAttack(boss:Enemy,dt:number){
     const before=this.bossPulse;
     this.bossPulse-=dt;
-    if(before>1&&this.bossPulse<=1){
+    if(before>BOSS_WARNING_SECONDS&&this.bossPulse<=BOSS_WARNING_SECONDS){
       const {x,y}=this.player;
       const zones=this.warningZones;
       zones.length=0;
@@ -667,11 +667,11 @@ export class GameModel {
       }
       // Keep all warnings visible even during a large simultaneous kill.
       this.fx.length=Math.min(this.fx.length,90-zones.length);
-      for(const z of zones)this.pushFX(z.x,z.y,z.r,0xff718d,1,'warn');
+      for(const z of zones)this.pushFX(z.x,z.y,z.r,0xff718d,this.bossPulse+dt,'warn');
       this.sounds.push('boss-warn');
     }
     if(this.bossPulse<=0){
-      this.bossPulse=Math.max(3.5,5.7-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
+      this.bossPulse=Math.max(3.3,5.4-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
       for(const z of this.warningZones){
         this.pushFX(z.x,z.y,z.r,0xff718d,.6,'burst',0,0,'boss');
         if(sq(this.player.x-z.x,this.player.y-z.y)<z.r*z.r)this.hurt(Math.round(16+this.stageIndex*1.6));
@@ -729,7 +729,7 @@ export class GameModel {
       const slow=e.slow>0?(isBoss?.8:.52):1;
       const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
         Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
-      if((e.kind!=='eclipse'||this.bossPulse>1)&&d>ENEMIES[e.kind].radius*.7){
+      if((e.kind!=='eclipse'||this.bossPulse>BOSS_WARNING_SECONDS)&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;
         e.x+=dx/d*advance;e.y+=dy/d*advance;
         e.stride+=advance;e.moving=advance>0;
