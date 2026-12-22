@@ -147,7 +147,7 @@ const finalFrontiers=[
  ['마지막 별문','밤의 종결자',9,0xeaa7f2]
 ] as const;
 function hardStage(s:Stage):Stage{
- return {...s,health:s.health*1.09,speed:s.speed*1.025,bossHp:Math.round(s.bossHp*1.06),
+ return {...s,health:s.health*1.04,speed:s.speed*1.008,bossHp:Math.round(s.bossHp*1.22),
    waves:s.waves.map(w=>({...w,interval:w.interval*.95}))};
 }
 export const HARD_STAGES:readonly [Stage,...Stage[]]=[
