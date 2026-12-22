@@ -104,17 +104,23 @@
 @media(orientation:landscape) and (max-height:420px) and (min-width:500px){#display-hint{display:none}}
 #settings-name{font-size:21px}
 #talismans-open{margin-top:24px;padding:12px;width:100%;border-color:#8caeac}
-#talisman-dialog{width:min(820px,96vw);padding:24px;max-height:92dvh}
+#talisman-dialog{width:min(1010px,96vw);padding:24px;max-height:92dvh}
 #talisman-heading{display:inline-block;margin-bottom:8px}
 #tp-balance{display:block;color:#ffe1a1;font-size:21px;margin:4px 0}
 #talisman-dialog>p{font-size:12px;line-height:1.6;margin:6px 0 14px}
-.tree-scroll{overflow:auto;border:1px solid #30465c;border-radius:12px;background:radial-gradient(ellipse at 50% 8%,#203344,#0a182b 75%);scrollbar-color:#577080 #0a182b}
-#talisman-tree{position:relative;min-width:550px;width:100%;height:460px}
+#talisman-branches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:10px}
+#talisman-branches button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 3px;font-size:12px;white-space:nowrap;min-width:0}
+#talisman-branches small{font-size:10px;color:#8da7ba;font-variant-numeric:tabular-nums}
+#talisman-branches button[aria-pressed=true]{border-color:#e5c583;background:#253b4e;color:#ffdf9f}
+.talisman-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,215px);gap:12px;align-items:start}
+.talisman-detail{min-width:0}
+.tree-scroll{overflow:auto;max-height:min(520px,56dvh);border:1px solid #30465c;border-radius:12px;background:radial-gradient(ellipse at 50% 8%,#203344,#0a182b 75%);scrollbar-color:#577080 #0a182b}
+#talisman-tree{position:relative;min-width:720px;width:100%;height:520px}
 #talisman-tree>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #talisman-tree path{stroke:#33455a;stroke-width:2;fill:none}
 #talisman-tree path.open{stroke:#7b8c9b;stroke-width:2.5}
 #talisman-tree path.grown{stroke:#e5c583;stroke-width:3;filter:drop-shadow(0 0 3px #d6b77380)}
-.tree-origin{position:absolute;left:50%;top:9.13%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;color:#ffe2a8;font-size:11px;gap:4px}
+.tree-origin{position:absolute;left:50%;top:7.3%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;color:#ffe2a8;font-size:11px;gap:4px}
 .tree-origin img{width:42px;height:42px;border:1px solid #b8a16f;border-radius:50%;background:#13273d}
 .tree-node{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100px;min-height:88px;border:0;background:transparent;border-radius:8px;padding:3px}
 .tree-node:hover:not(:disabled){transform:translate(-50%,-50%);background:#25394b}
@@ -126,7 +132,7 @@
 .tree-node.grown strong{color:#f0d9ab}
 .tree-node.available img{border-color:#99d7cd}
 .tree-node[aria-pressed=true]{background:#2442578c;outline:1px solid #87e2df}
-#node-detail{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#142b3d;border:1px solid #405b6e;border-radius:10px;margin-top:12px;padding:14px}
+#node-detail{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;background:#142b3d;border:1px solid #405b6e;border-radius:10px;padding:14px}
 #node-detail strong{font-size:14px;color:#ffe0a4}
 #node-detail small{font-size:11px;color:#a5c0cf;margin-left:8px}
 #node-detail p{font-size:12px;margin:6px 0;line-height:1.5}
@@ -134,4 +140,5 @@
 #node-detail .primary{min-width:110px;padding:10px 14px;font-size:12px;white-space:nowrap}
 #talisman-status{font-size:12px;min-height:18px;color:#9cddd2;margin:9px 0}
 #talisman-dialog h3{font-size:16px;color:#e5d5b3;margin:24px 0 6px}
-@media(max-width:700px){#talisman-dialog{padding:16px}#node-detail{align-items:flex-start;padding:12px}#node-detail .primary{min-width:90px;font-size:11px;padding:9px 10px}.tree-scroll{margin:0 -2px}}
+@media(max-width:700px) and (orientation:portrait){#talisman-dialog{padding:16px}#talisman-branches{grid-template-columns:repeat(3,minmax(0,1fr))}.talisman-content{display:flex;flex-direction:column-reverse;gap:8px}.talisman-detail,.tree-scroll{width:100%}#node-detail{flex-direction:row;align-items:center;padding:10px;gap:8px}#node-detail .primary{min-width:90px;font-size:11px;padding:9px 10px}#talisman-status:empty{display:none}.talisman-detail #global-bonuses{margin-top:8px;gap:4px}.tree-scroll{max-height:min(520px,42dvh)}}
+@media(orientation:landscape) and (max-height:649px){#talisman-dialog{padding:12px}.talisman-content{grid-template-columns:minmax(0,1fr) minmax(145px,180px);gap:8px}#talisman-branches button{font-size:10px;padding:4px 2px}#node-detail{padding:8px;gap:6px}#node-detail .primary{min-width:0;font-size:11px;padding:7px}#talisman-heading{font-size:17px}#tp-balance{font-size:16px}#talisman-dialog>p{margin:4px 0 6px}#talisman-status:empty{display:none}}

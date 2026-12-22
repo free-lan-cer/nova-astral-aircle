@@ -4,8 +4,9 @@ import {createSaveCode,parseSaveCode,type SaveData} from '../src/save-code.ts';
 import {emptyProfile,awardClearTP,growTalisman} from '../src/talismans.ts';
 function fixture():SaveData{
   const profile=emptyProfile();
+  awardClearTP(profile,'이전-쉬움','easy');awardClearTP(profile,'이전-어려움','hard');
   awardClearTP(profile,'완주-1','normal');
-  growTalisman(profile,'ember');growTalisman(profile,'blaze');
+  growTalisman(profile,'ember');growTalisman(profile,'ember');growTalisman(profile,'blaze');growTalisman(profile,'wind');
   return {version:3,profile,clears:{easy:true,normal:true,hard:false},best:4700,difficulty:'hard'};
 }
 const wrap=(value:unknown,prefix='NOVA3.')=>prefix+Buffer.from(JSON.stringify(value),'utf8').toString('base64url');
@@ -29,10 +30,18 @@ test('invalid points, broken dependencies, invalid clear receipts and damaged co
   for(const code of ['', 'NOVA2.???',createSaveCode(data).slice(0,-9),'NOVA2.'+'a'.repeat(16001),
     wrap({...data,version:4}),wrap({...data,best:-1}),wrap({...data,profile:{...data.profile,tp:-1}}),
     wrap({...data,profile:{...data.profile,ranks:{blaze:1}}}),
+    wrap({...data,profile:{...data.profile,ranks:{wind:1,breeze:1}}}),
     wrap({...data,profile:{...data.profile,ranks:{ember:4}}}),
     wrap({...data,profile:{...data.profile,lastClear:4}})]){
     assert.throws(()=>parseSaveCode(code));
   }
+});
+test('previously unlocked old connections survive the new minimum rank requirements',()=>{
+  const data=fixture();data.profile.ranks={ember:1,blaze:3,sunrise:1};data.profile.tp=100;
+  const restored=parseSaveCode(wrap(data));
+  assert.deepEqual(restored.profile.ranks,data.profile.ranks);
+  assert.equal(restored.profile.tp,100);
+  assert.equal(growTalisman(restored.profile,'sunrise'),true);
 });
 test('unlock prerequisites are restored and unavailable selected modes fall back to easy',()=>{
   const data=fixture();data.clears={easy:false,normal:false,hard:true};

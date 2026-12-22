@@ -14,7 +14,7 @@ import Phaser from 'phaser';
 import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,NORMAL_STAGES,HARD_STAGES,GROWTH,EVASION,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
 import { GameModel,type Enemy,type Cue,type FX } from './sim.ts';
 import {TALISMANS,PROFILE_KEY,readProfile,profileBonuses,growTalisman,awardClearTP,type Difficulty,type TalismanId} from './talismans.ts';
-import {treeMarkup,detailMarkup,bonusMarkup} from './talisman-view.ts';
+import {treeMarkup,detailMarkup,bonusMarkup,branchMarkup} from './talisman-view.ts';
 import {createSaveCode,parseSaveCode,SAVE_KEY,type SaveData} from './save-code.ts';
 import './style.css';
 import './home.css';
@@ -166,10 +166,17 @@ function renderPreparation(){
 }
 function renderTalismans(message=''){
   el('tp-balance').textContent='TP '+profile.tp;
+  el('talisman-branches').innerHTML=branchMarkup(profile,selectedNode);
   el('talisman-tree').innerHTML=treeMarkup(profile,selectedNode);
   el('node-detail').innerHTML=detailMarkup(profile,selectedNode);
   el('global-bonuses').innerHTML=bonusMarkup(profile);
   el('talisman-status').textContent=storageWarning||message;
+  el('talisman-branches').querySelectorAll<HTMLButtonElement>('[data-branch]').forEach(button=>button.onclick=()=>{
+    selectedNode=button.dataset.branch as TalismanId;renderTalismans();
+    const tree=el('talisman-tree'),scroll=tree.parentElement!;
+    const node=tree.querySelector<HTMLElement>('[data-node="'+selectedNode+'"]')!;
+    scroll.scrollTo({left:node.offsetLeft-scroll.clientWidth/2,top:0,behavior:'auto'});
+  });
   el('talisman-tree').querySelectorAll<HTMLButtonElement>('[data-node]').forEach(button=>button.onclick=()=>{
     selectedNode=button.dataset.node as TalismanId;renderTalismans();
   });

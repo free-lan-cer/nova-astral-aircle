@@ -1,4 +1,4 @@
-import {readProfile,migrateLegacyProfile,talismanIds,TALISMANS,type Difficulty,type TalismanProfile} from './talismans.ts';
+import {readProfile,migrateLegacyProfile,talismanIds,TALISMANS,savedConnectionValid,type Difficulty,type TalismanProfile} from './talismans.ts';
 import {ultimateIds} from './ultimates.ts';
 export interface SaveData {version:3;profile:TalismanProfile;clears:Record<Difficulty,boolean>;best:number;difficulty:Difficulty}
 export const SAVE_KEY='nova-progress-v1';
@@ -10,7 +10,7 @@ function validateTree(value:unknown):TalismanProfile{
   for(const [key,rank] of Object.entries(raw.ranks)){
     const id=key as typeof talismanIds[number],node=TALISMANS[id];
     if(!talismanIds.includes(id)||!Number.isInteger(rank)||rank<1||rank>node.max||
-      (node.parent!=='origin'&&!raw.ranks[node.parent]))throw new Error('탈리스만 연결 기록이 올바르지 않습니다.');
+      !savedConnectionValid(raw.ranks,id))throw new Error('탈리스만 연결 기록이 올바르지 않습니다.');
   }
   const profile=readProfile(JSON.stringify(raw));
   if(raw.version===3&&(typeof raw.lastClear!=='string'||raw.lastClear.length>200))throw new Error('완주 보상 기록이 올바르지 않습니다.');

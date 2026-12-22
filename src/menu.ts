@@ -51,9 +51,12 @@ export const home=`
 <dialog id="talisman-dialog" aria-labelledby="talisman-heading">
   <form method="dialog"><button>닫기</button></form>
   <h2 id="talisman-heading">탈리스만 성장</h2><strong id="tp-balance">TP 0</strong>
-  <p>연결된 노드를 열고 강화하세요. 성장 효과는 다음 도전부터 모두 적용됩니다.</p>
-  <div class="tree-scroll"><div id="talisman-tree" role="group" aria-label="탈리스만 성장 트리"></div></div>
-  <div id="node-detail"></div><p id="talisman-status" role="status"></p><div id="global-bonuses" aria-label="영구 성장 능력치"></div>
+  <p>연결된 노드를 강화하고 상위 노드를 해금하세요. 단계가 오를수록 필요한 TP가 증가합니다.</p>
+  <div id="talisman-branches" aria-label="성장 갈래"></div>
+  <div class="talisman-content">
+    <div class="tree-scroll"><div id="talisman-tree" role="group" aria-label="탈리스만 성장 트리"></div></div>
+    <aside class="talisman-detail"><div id="node-detail"></div><p id="talisman-status" role="status"></p><div id="global-bonuses" aria-label="영구 성장 능력치"></div></aside>
+  </div>
 </dialog>
 <dialog id="save-dialog" aria-labelledby="save-heading">
   <form method="dialog"><button>닫기</button></form>
@@ -73,7 +76,7 @@ export const home=`
   ${ultimateIds.map(id=>{const u=ULTIMATES[id];return `<p><b style="color:${u.color}">${u.name}</b> · ${u.duration}초 지속 · 재사용 ${u.cooldown}초<br>${u.effect}</p>`}).join('')}
   <p>보스는 흡입에 저항하며 동결과 기절은 둔화로 적용됩니다.</p>
   <h3>탈리스만</h3>
-  <p>설정의 탈리스만 성장에서 트리를 엽니다. 난이도 완주 시 쉬움 10 TP, 보통 18 TP, 어려움 28 TP를 받고 선으로 연결된 노드를 해금·강화합니다. 각 노드는 3단계까지 강화하며 열린 노드의 효과가 모두 누적됩니다.</p>
+  <p>설정의 탈리스만 성장에서 트리를 엽니다. 난이도 완주 시 쉬움 10 TP, 보통 18 TP, 어려움 28 TP를 받아 여섯 갈래의 24개 노드를 강화합니다. 선행 노드 2단계 이상이 필요하며 최상위 노드는 선행 3단계가 필요합니다. 각 노드의 3단계 효과는 모두 누적되고 강화 비용은 단계별로 증가합니다.</p>
   <p>저장 코드에는 TP 잔액, 성장 트리, 완주 보상 지급 기록과 해금 기록이 포함됩니다. 이전 코드의 TP와 성장 단계도 이어받습니다.</p>
   <h3>필드 아이템</h3>
   <p>아이템 위로 이동해 획득하세요. 같은 효과를 다시 얻으면 시간이 갱신됩니다. 몬스터 처치 시 처음에는 1%, 이후 전장과 밀집도에 따라 감소하는 확률로 아이템이 떨어집니다. 결정이 많아지면 경험치를 가까운 결정에 합쳐 크게 표시하므로 몰이사냥 뒤에 회수하세요.</p>

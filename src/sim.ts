@@ -89,6 +89,9 @@ export class GameModel {
   readonly mobileAssist:boolean;
   constructor(seed=73189,stages:readonly [Stage,...Stage[]]=STAGES,bonuses:GlobalBonuses=noBonuses(),mobileAssist=false){
     this.bonuses={...bonuses};
+    this.player.maxHp=Math.round(this.player.maxHp*(1+this.bonuses.health));
+    this.player.hp=this.player.maxHp;
+    this.player.speed*=1+this.bonuses.speed;
     this.mobileAssist=mobileAssist;
     this.rngState=seed>>>0;
     this.stages=stages;

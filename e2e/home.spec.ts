@@ -34,25 +34,27 @@ test('landscape home fits the phone viewport without page dragging',async({brows
 });
 test('growth tree spends TP along connected nodes and applies every upgraded branch',async({page},testInfo)=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(String(error)));
-  await page.addInitScript(()=>localStorage.setItem('nova-talismans-v1',JSON.stringify({version:2,tp:18,ranks:{},mission:null})));
+  await page.addInitScript(()=>localStorage.setItem('nova-talismans-v1',JSON.stringify({version:2,tp:60,ranks:{},mission:null})));
   await page.goto('/?harness=1');await expect(page.locator('#start')).toBeEnabled();
   await expect(page.locator('#magic-open')).toHaveCount(0);
   await expect(page.locator('#title #talismans-open')).toHaveCount(0);
   await page.locator('#title [data-settings]').click();await page.locator('#talismans-open').click();
-  await expect(page.locator('#talisman-tree [data-node]')).toHaveCount(12);
+  await expect(page.locator('#talisman-tree [data-node]')).toHaveCount(24);
   await page.locator('[data-node=blaze]').click();await expect(page.locator('#grow-node')).toBeDisabled();
-  for(const id of ['ember','blaze','hourglass']){
+  await page.locator('[data-node=ember]').click();await page.locator('#grow-node').click();
+  await page.locator('[data-node=blaze]').click();await expect(page.locator('#grow-node')).toBeDisabled();
+  for(const id of ['ember','blaze','hourglass','vitality']){
     await page.locator('[data-node='+id+']').click();await page.locator('#grow-node').click();
   }
-  await expect(page.locator('#tp-balance')).toHaveText('TP 10');
-  await expect(page.locator('#global-bonuses')).toContainText('공격력 +1.4%');
-  await expect(page.locator('#talisman-tree path.grown')).toHaveCount(3);
+  await expect(page.locator('#tp-balance')).toHaveText('TP 1');
+  await expect(page.locator('#global-bonuses')).toContainText('공격력 +2%');
+  await expect(page.locator('#talisman-tree path.grown')).toHaveCount(4);
   await page.screenshot({path:testInfo.outputPath('desktop-tree.png')});
   await page.locator('#talisman-dialog form button').click();await page.locator('#settings form button').click();
   await page.screenshot({path:testInfo.outputPath('desktop-home.png'),fullPage:true});
   await page.locator('#start').click();
   const bonuses=await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().bonuses);
-  expect(bonuses.attack).toBeCloseTo(.014);expect(bonuses.cooldown).toBeCloseTo(.006);
+  expect(bonuses.attack).toBeCloseTo(.02);expect(bonuses.cooldown).toBeCloseTo(.006);expect(bonuses.health).toBeCloseTo(.01);
   expect(errors).toEqual([]);
 });
 test('clear TP and growth transfer to a fresh mobile browser without repeating rewards',async({page,browser},testInfo)=>{
@@ -82,12 +84,12 @@ test('clear TP and growth transfer to a fresh mobile browser without repeating r
     const mobile=await destination.newPage();await mobile.goto('/?harness=1',{waitUntil:'domcontentloaded'});
     await expect(mobile.locator('[data-mode=normal]')).toBeDisabled();await mobile.locator('#save-open').tap();
     await mobile.locator('#save-input').fill('NOVA2.invalid');await expect(mobile.locator('#load-save')).toBeDisabled();
-    await mobile.locator('#save-input').fill(code);await expect(mobile.locator('#save-preview')).toContainText('TP 8');
+    await mobile.locator('#save-input').fill(code);await expect(mobile.locator('#save-preview')).toContainText('TP 0');
     await mobile.locator('#load-save').tap();await expect(mobile.locator('#save-status')).toContainText('불러왔습니다');
     await mobile.locator('#save-dialog form button').tap();await mobile.reload();
     await expect(mobile.locator('[data-mode=normal]')).toBeEnabled();
     await mobile.locator('#title [data-settings]').tap();await mobile.locator('#talismans-open').tap();
-    await expect(mobile.locator('#tp-balance')).toHaveText('TP 8');
+    await expect(mobile.locator('#tp-balance')).toHaveText('TP 0');
     await expect(mobile.locator('[data-node=ember]')).toContainText('1 / 3');
     await mobile.screenshot({path:testInfo.outputPath('mobile-tree.png')});
     await mobile.locator('#talisman-dialog form button').tap();await mobile.locator('#settings form button').tap();
@@ -104,7 +106,7 @@ test.describe('mobile preparation',()=>{
     await page.screenshot({path:testInfo.outputPath('mobile-home.png'),fullPage:true});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.locator('#title [data-settings]').tap();await page.locator('#talismans-open').tap();
-    await page.locator('[data-node=soul]').tap();await expect(page.locator('#grow-node')).toBeDisabled();
+    await page.locator('[data-branch=soul]').tap();await expect(page.locator('[data-node=soul]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('#grow-node')).toBeDisabled();
     await page.screenshot({path:testInfo.outputPath('mobile-tree.png')});
     await page.locator('#talisman-dialog form button').tap();await page.locator('#settings form button').tap();
     await page.setViewportSize({width:844,height:390});await page.locator('#start').scrollIntoViewIfNeeded();
