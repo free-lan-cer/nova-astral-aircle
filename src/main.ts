@@ -54,9 +54,8 @@ root.innerHTML=`${home}
     <div id="buffs"></div>
     <div id="display-status" role="status" hidden></div>
     <button id="evade" class="evade-button" aria-label="별걸음" aria-keyshortcuts="Space" title="별걸음 · Space · 바라보는 방향으로 순간 이동 · 재사용 6초" disabled>
-      <kbd class="combat-key">Space</kbd>
       <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M4 21h19M1 32h16M7 43h16" fill="none" stroke="#79dce9" stroke-width="3" stroke-linecap="round"/><path d="m42 5 5 18 14 9-14 9-5 18-6-18-15-9 15-9Z" fill="#b8f8ff"/><path d="m42 18 3 10 7 4-7 4-3 10-3-10-7-4 7-4Z" fill="#fff4cf"/></svg>
-      <span>별걸음</span><small id="evade-clock">준비</small>
+      <kbd class="combat-key">Space</kbd>
     </button>
     <div class="fps" id="fps"></div>
     <div class="mobile-kills">격파 <strong id="mobile-kills">0</strong></div>
@@ -434,7 +433,6 @@ function paintUI(force=false){
   const m=model??new GameModel(),p=m.player;
   btn('evade').disabled=!model||m.phase!=='playing'||m.evadeCooldown>0;
   btn('evade').style.setProperty('--evade-cooldown',(100*m.evadeCooldown/EVASION.cooldown)+'%');
-  el('evade-clock').textContent=m.evadeCooldown>0?m.evadeCooldown.toFixed(1)+'초':'준비';
   if(force||(m.phase==='won'&&lastPhase!=='won')||lastStage!==m.stageIndex){
     renderStage(m);
     lastStage=m.stageIndex;
