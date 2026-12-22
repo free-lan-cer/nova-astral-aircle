@@ -6,7 +6,7 @@ import {setupDisplay} from './display.ts';
 import {SceneryView} from './scenery.ts';
 import {Soundtrack} from './music.ts';
 import {spellProgress} from './spell-view.ts';
-import { dragControl,KeyboardMovement } from './controls.ts';
+import { dragControl,KeyboardMovement,ULTIMATE_KEYS } from './controls.ts';
 import { home,emblem } from './menu.ts';
 import { ULTIMATES,starterIds,ultimateArt,type UltimateId } from './ultimates.ts';
 import { drawUltimate, trails } from './effects.ts';
@@ -53,7 +53,8 @@ root.innerHTML=`${home}
     <div id="game"></div>
     <div id="buffs"></div>
     <div id="display-status" role="status" hidden></div>
-    <button id="evade" class="evade-button" aria-label="별걸음" title="별걸음 · 바라보는 방향으로 순간 이동 · 재사용 6초" disabled>
+    <button id="evade" class="evade-button" aria-label="별걸음" aria-keyshortcuts="Space" title="별걸음 · Space · 바라보는 방향으로 순간 이동 · 재사용 6초" disabled>
+      <kbd class="combat-key">Space</kbd>
       <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M4 21h19M1 32h16M7 43h16" fill="none" stroke="#79dce9" stroke-width="3" stroke-linecap="round"/><path d="m42 5 5 18 14 9-14 9-5 18-6-18-15-9 15-9Z" fill="#b8f8ff"/><path d="m42 18 3 10 7 4-7 4-3 10-3-10-7-4 7-4Z" fill="#fff4cf"/></svg>
       <span>별걸음</span><small id="evade-clock">준비</small>
     </button>
@@ -94,7 +95,7 @@ root.innerHTML=`${home}
       <div id="ultimate-list"></div>
     </div>
   </div>
-  <footer>드래그 / WASD / 방향키 이동 · 정지 시 전방 조준 · 궁극마법 아이콘 클릭 / 터치 · ESC 일시정지</footer>
+  <footer>WASD / 방향키 이동 · Space 별걸음 · Y U I O P / G H J K L 궁극마법 · ESC 일시정지</footer>
 </main>`;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const btn=(id:string)=>el<HTMLButtonElement>(id);
@@ -324,6 +325,11 @@ function select(id:UpgradeId){if(model?.choose(id)){sound('level');paintUI(true)
 function pause(){if(model&&(model.phase==='playing'||model.phase==='paused')){model.togglePause();keys.clear();updateMusic();paintUI(true)}}
 btn('start').onclick=start;btn('retry').onclick=start;btn('back-title').onclick=toTitle;btn('quit').onclick=toTitle;btn('pause').onclick=pause;btn('resume').onclick=pause;
 const evade=()=>{if(model?.evade())paintUI()};
+function castUltimate(id:UltimateId){
+ if(model?.phase!=='playing'||!model.canAwaken(id))return;
+ model.ultimateId=id;
+ if(model.awaken())paintUI(true);
+}
 btn('evade').onclick=event=>{if((event as PointerEvent).pointerType!=='touch')evade()};
 btn('evade').onpointerdown=event=>{if(event.pointerType==='touch'){event.preventDefault();evade()}};
 btn('next-stage').onclick=()=>{if(model?.advanceStage()){keys.clear();paintUI(true)}};
@@ -333,6 +339,13 @@ document.addEventListener('keydown',e=>{
  if(e.code==='Space'&&model?.phase==='playing'){
    e.preventDefault();
    if(!e.repeat)evade();
+   return;
+ }
+ const slot=ULTIMATE_KEYS.findIndex(key=>e.code==='Key'+key);
+ if(slot>=0&&started&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+   e.preventDefault();
+   const id=model?.learned[slot];
+   if(id&&!e.repeat)castUltimate(id);
    return;
  }
  const k=controlKey(e);if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','escape','1','2','3'].includes(k)&&started)e.preventDefault();
@@ -431,20 +444,17 @@ function paintUI(force=false){
   const signature=m.learned.join()+m.ultimateId+m.learned.map(id=>m.canAwaken(id)?'1':'0').join();
   if(ul.dataset.signature!==signature){
     ul.dataset.signature=signature;
-    ul.replaceChildren(...m.learned.map(id=>{
+    ul.replaceChildren(...m.learned.map((id,slot)=>{
       const button=document.createElement('button');
+      const key=ULTIMATE_KEYS[slot];
       button.innerHTML=emblem(id);
-      button.title=ULTIMATES[id].name+' · 재사용 '+ULTIMATES[id].cooldown+'초 · 클릭 / 터치로 사용';
+      button.title=ULTIMATES[id].name+' · '+key+' · 재사용 '+ULTIMATES[id].cooldown+'초 · 클릭 / 터치로 사용';
       button.setAttribute('aria-label',ULTIMATES[id].name);
+      button.setAttribute('aria-keyshortcuts',key);
       button.className=m.canAwaken(id)?'ready':'';
       button.dataset.ultimate=id;
-      button.insertAdjacentHTML('beforeend','<small aria-hidden="true"></small>');
-      const cast=()=>{
-        if(m.phase!=='playing')return;
-        m.ultimateId=id;
-        if(m.canAwaken(id))m.awaken();
-        paintUI(true);
-      };
+      button.insertAdjacentHTML('beforeend',`<kbd class="combat-key">${key}</kbd><small aria-hidden="true"></small>`);
+      const cast=()=>castUltimate(id);
       button.onclick=event=>{if((event as PointerEvent).pointerType!=='touch')cast()};
       button.onpointerdown=event=>{
         if(event.pointerType==='touch'){event.preventDefault();cast()}
@@ -464,7 +474,7 @@ function paintUI(force=false){
     button.disabled=m.phase!=='playing'||!m.canAwaken(id);
     const fraction=active?(active.spec.duration-active.age)/active.spec.duration:remaining/ULTIMATES[id].cooldown;
     button.style.setProperty('--ultimate-cooldown',(100*fraction)+'%');
-    button.title=ULTIMATES[id].name+' · '+status+' · 클릭 / 터치로 사용';
+    button.title=ULTIMATES[id].name+' · '+button.getAttribute('aria-keyshortcuts')+' · '+status+' · 클릭 / 터치로 사용';
   });
   el('level').textContent='LV. '+m.level;
   const buffs=m.field.buffs;

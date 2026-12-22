@@ -354,3 +354,25 @@ test('ultimate icons cast directly on click or touch',async({page})=>{
  await expect(page.locator('#ultimate-list .active')).toHaveCount(1);
  await expect(page.locator('#ultimate-list .ready')).toHaveCount(0);
 });
+
+test('PC keys cast the ten learned ultimates in grid order while moving',async({page})=>{
+ await page.addInitScript(()=>{localStorage.setItem('nova-easy-cleared','1');localStorage.setItem('nova-normal-cleared','1')});
+ await page.goto('/?harness=1');await page.locator('[data-mode=hard]').click();await page.locator('#start').click();
+ const snapshot=()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot());
+ await page.keyboard.press('y');expect((await snapshot()).ultimateCooldowns).toEqual({});
+ await prepareReward(page,19);
+ const keys=['Y','U','I','O','P','G','H','J','K','L'];
+ const ids=['void','meteor','sun','storm','ice','blade','dawn','harvest','bastion','endstar'];
+ await expect(page.locator('#ultimate-list .combat-key')).toHaveText(keys);
+ await page.keyboard.press('Escape');await page.keyboard.press('y');
+ expect((await snapshot()).ultimateCooldowns).toEqual({});
+ await page.keyboard.press('Escape');await page.keyboard.down('d');
+ try{
+  for(const [index,key] of keys.entries()){
+   await page.keyboard.press(key.toLowerCase());
+   await expect.poll(async()=>(await snapshot()).ultimateCooldowns[ids[index]]??0).toBeGreaterThan(0);
+  }
+  expect((await snapshot()).player.steering).toBe(true);
+ }finally{await page.keyboard.up('d')}
+ await expect(page.locator('#ultimate-list .ready')).toHaveCount(0);
+});

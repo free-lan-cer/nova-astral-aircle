@@ -1,4 +1,5 @@
 const turn=Math.PI/4;
+export const ULTIMATE_KEYS=['Y','U','I','O','P','G','H','J','K','L'] as const;
 export function dragHeading(dx:number,dy:number,previous:number){
   const angle=Math.atan2(dy,dx);
   const delta=Math.atan2(Math.sin(angle-previous*turn),Math.cos(angle-previous*turn));

@@ -258,6 +258,9 @@ dialog output{width:3em;text-align:right}
 .cooldown-mask{position:absolute;inset:0;border-radius:6px;background:conic-gradient(#061021b8 var(--cooldown,0%),transparent 0);pointer-events:none}
 .cooldown-label{position:absolute;bottom:0;left:0;right:0;text-align:center;background:#09192bcd;color:#f6ffff;font-size:10px;line-height:12px;font-weight:700;font-variant-numeric:tabular-nums;border-radius:0 0 5px 5px}
 #ultimate-list button small{position:absolute;inset:0;display:grid;place-items:center;z-index:2;font-size:clamp(11px,1.6cqw,15px);font-weight:800;color:#fff;text-shadow:0 1px 3px #000,0 0 5px #000;pointer-events:none;font-variant-numeric:tabular-nums}
+.combat-key{position:absolute;top:2px;left:2px;z-index:3;pointer-events:none;padding:1px 3px;border:1px solid #7795aa66;border-radius:3px;background:#0b1c30e8;color:#e2f3f5;font:700 9px/1.15 system-ui,sans-serif}
+.evade-button .combat-key{top:4px;left:4px;font-size:8px}
+@media(pointer:coarse){.combat-key{display:none}}
 #ultimate-list button.active small{color:#ffdf92}
 @media(max-width:760px),(pointer:coarse){
  .bottom .traits .eyebrow{display:block;font-size:10px}
