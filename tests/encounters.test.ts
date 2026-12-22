@@ -4,11 +4,11 @@ import {encounterPlan} from '../src/encounters.ts';
 import {EnemyGrid} from '../src/enemy-grid.ts';
 import {GameModel,type Enemy} from '../src/sim.ts';
 import {Field} from '../src/field.ts';
-import {STAGES,NORMAL_STAGES,HARD_STAGES,gemValue,ENEMIES} from '../src/data.ts';
+import {STAGES,NORMAL_STAGES,HARD_STAGES,killXP,ENEMIES} from '../src/data.ts';
 const idle={x:0,y:0};
 
-test('easy opening is preserved while middle and late waves escalate with short breathers',()=>{
- assert.equal(encounterPlan(10,0,20).spawnScale,1.2);
+test('the opening receives a modest boost while later waves escalate with short breathers',()=>{
+ assert.ok(Math.abs(encounterPlan(10,0,20).spawnScale-1.392)<1e-8);
  const early=encounterPlan(10,0,20),middle=encounterPlan(10,4,80),late=encounterPlan(10,9,132);
  assert.ok(middle.spawnScale>early.spawnScale);assert.ok(late.spawnScale>middle.spawnScale);
  assert.ok(late.surge);const rest=encounterPlan(10,9,156);assert.ok(rest.breather);
@@ -66,6 +66,24 @@ test('late populations use the reduced caps, reserving a slot for the boss',()=>
  }
 });
 
+test('a cleared battlefield draws the next pack nearer without accelerating an existing crowd',()=>{
+ const prepare=(learned:boolean,crowded=false)=>{
+  const m=new GameModel(12,NORMAL_STAGES);m.stageIndex=2;m.stageTime=80;m.spells={};m.spawnTimer=0;
+  if(learned)m.learned.push('void');
+  if(crowded)for(let i=0;i<30;i++)m.spawn('wisp',{x:m.player.x+220,y:m.player.y});
+  const before=m.enemies.length;
+  m.step(.025,idle);
+  return {m,pack:m.enemies.slice(before)};
+ };
+ const empty=prepare(true),normal=prepare(false);
+ assert.ok(empty.pack.length>normal.pack.length);
+ for(const e of empty.pack){
+  const distance=Math.hypot(e.x-empty.m.player.x,e.y-empty.m.player.y);
+  assert.ok(distance>320&&distance<550);
+ }
+ assert.equal(prepare(true,true).pack.length,prepare(false,true).pack.length);
+});
+
 test('late ordinary enemies move faster while speed ceilings keep each role distinct',()=>{
  const speed=(stages:typeof STAGES,index:number,kind:'wisp'|'runner'|'construct',time:number)=>{
   const m=new GameModel(12,stages);m.stageIndex=index;m.stageTime=time;m.bossSpawned=true;m.spawnTimer=9999;m.spells={};
@@ -104,16 +122,20 @@ test('crowds separate softly while stunned groups stay clustered for area magic'
  assert.deepEqual(m.enemies.map(e=>[e.x,e.y]),positions);
 });
 
-test('mass-kill XP is merged at the gem cap, conserved and only awarded on pickup',()=>{
+test('mass-kill XP is credited at once even for enemies far outside pickup range',()=>{
  const m=new GameModel(12,HARD_STAGES);m.stageIndex=19;m.stageTime=100;m.spawnTimer=9999;m.bossSpawned=true;m.spells={};
+ m.level=100;
  const {x,y}=m.player;
- m.gems=Array.from({length:250},(_,id)=>({id:id+1000,x:x+500,y:y+id%10,value:4}));
  for(let i=0;i<300;i++){m.spawn('wisp',{x:x+500,y});m.enemies.at(-1)!.hp=0}
  m.step(.025,idle);
- const expected=1000+300*gemValue(ENEMIES.wisp.xp,19);
- assert.equal(m.kills,300);assert.equal(m.gems.length,250);assert.equal(m.gems.reduce((n,g)=>n+g.value,0),expected);
- assert.equal(m.xp,0);assert.equal(m.phase,'playing');
- m.field.items=[];m.player.x=x+500;m.step(.025,idle);assert.equal(m.xp,expected);assert.equal(m.gems.length,0);
+ const expected=300*killXP(ENEMIES.wisp.xp,19);
+ assert.equal(m.kills,300);assert.equal(m.enemies.length,0);assert.equal(m.xp,expected);
+ assert.equal(m.killCombo,300);assert.equal(m.bestKillCombo,300);
+ assert.equal(m.phase,'playing');
+ m.togglePause();m.step(.05,idle);assert.equal(m.killCombo,300);m.togglePause();
+ for(let i=0;i<30;i++)m.step(.05,idle);
+ assert.equal(m.killCombo,0);assert.equal(m.bestKillCombo,300);
+ m.field.items=[];m.player.x=x+500;m.step(.025,idle);assert.equal(m.xp,expected);
 });
 
 test('denser waves reduce bonus item probability without removing ordinary XP',()=>{

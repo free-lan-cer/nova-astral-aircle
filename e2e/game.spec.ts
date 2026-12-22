@@ -59,11 +59,11 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'전투 시작'}).click();await expect(page.locator('#title')).toBeHidden();
  const music=page.locator('#battle-music');
- await expect(music).toHaveAttribute('src',/garden-1\.mp3/);
+ await expect(music).toHaveAttribute('src',/stage-01\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  await music.evaluate((a:HTMLAudioElement)=>{a.currentTime=a.duration-.1});
- await expect(music).toHaveAttribute('src',/garden-2\.mp3/);
- await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
+ await expect(music).toHaveAttribute('src',/stage-01\.mp3/);
+ await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeLessThan(2);
  await page.locator('.top [data-settings]').click();
  await expect(page.locator('#pause-panel')).toBeVisible();
  expect(await music.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);
@@ -128,6 +128,8 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
    });
    if(await page.locator('#upgrade').isVisible())await page.locator('.choice').first().click();
    await expect(page.locator('#boss-meter')).toBeVisible();
+   await music.evaluate((audio:HTMLAudioElement)=>audio.onended?.(new Event('ended')));
+   await expect(music).toHaveAttribute('src',/boss-battle\.mp3/);
    await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.playbackRate)).toBeGreaterThan(1);
    await capture('stage'+(stage+1));
    await page.evaluate(()=>{
@@ -216,8 +218,9 @@ test('six automatically learned ultimates can be selected and render in combat',
    await prepareReward(page,(index+1)*2);
    await page.evaluate(()=>{
      const api=(window as any).__NOVA_HARNESS__;
-     for(let i=0;i<8;i++)api.spawn('construct',200*Math.cos(i*.785),200*Math.sin(i*.785));
-     api.spawn('eclipse',260,40);
+     // Rendering fixtures stay alive so their kill XP cannot interrupt the spell preview.
+     for(let i=0;i<8;i++)api.spawn('construct',200*Math.cos(i*.785),200*Math.sin(i*.785),100000);
+     api.spawn('eclipse',260,40,100000);
    });
    await page.locator('[data-ultimate='+id+']').click();
    await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().ultimate)).toBe(id);
@@ -229,6 +232,7 @@ test('six automatically learned ultimates can be selected and render in combat',
      });
    }
    await page.locator('#arena').screenshot({path:testInfo.outputPath(id+'.png')});
+   if(await page.locator('#upgrade').isVisible())await page.locator('.choice').first().click();
    await page.keyboard.press('Escape');
    await page.locator('#quit').click();
  }
@@ -252,9 +256,9 @@ test('walking enemies, pickups, homing butterflies, permanent garden and chain l
  await page.waitForFunction(prev=>(window as any).__NOVA_HARNESS__.snapshot().enemyFrames.some((v:number,i:number)=>i<prev.length&&prev[i]!==v),frames);
  await page.locator('#arena').screenshot({path:testInfo.outputPath('walking.png')});
  await page.keyboard.down('w');
- try{await expect.poll(async()=>(await snapshot()).buffs.vacuum,{timeout:3500,intervals:[50]}).toBeGreaterThan(0)}
+ try{await expect.poll(async()=>(await snapshot()).buffs.ward,{timeout:3500,intervals:[50]}).toBeGreaterThan(0)}
  finally{await page.keyboard.up('w')}
- await expect(page.locator('#buffs img[alt="강력 자석"]')).toBeVisible();
+ await expect(page.locator('#buffs img[alt="별의 방패"]')).toBeVisible();
  await page.evaluate(()=>{
    const api=(window as any).__NOVA_HARNESS__;
    for(let level=1;level<19;level++){
@@ -262,7 +266,7 @@ test('walking enemies, pickups, homing butterflies, permanent garden and chain l
      if(api.snapshot().phase==='playing')api.grantXP(api.snapshot().xpNeed);
      const {options,spells}=api.snapshot();
      const pick=['garden','butterfly','chain'].find(k=>options.includes(k)&&!spells[k])??
-       options.find((k:string)=>['vigor','regen','armor','magnet','power','haste','wisdom'].includes(k))??options[0];
+       options.find((k:string)=>['vigor','regen','armor','power','haste','wisdom'].includes(k))??options[0];
      api.choose(pick);
      if(api.snapshot().spells.garden&&api.snapshot().spells.butterfly&&api.snapshot().spells.chain)break;
    }

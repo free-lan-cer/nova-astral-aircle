@@ -9,9 +9,11 @@ const layouts={
  fauna:{columns:7,rows:4,size:96,walk:false,cells:[0,1,3,4,6,7,9,10,12,13,14,16,17,18,20,22,23,24,25,26]}
 };
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+const walkOnly=process.argv.includes('--walk-only');
 try{
  const page=await browser.newPage();
  for(const [kind,layout] of Object.entries(layouts)){
+  if(walkOnly&&!layout.walk)continue;
   const data=(await readFile('art-source/varco-stage-'+kind+'.png')).toString('base64');
   const result=await page.evaluate(async({data,layout,kind})=>{
    const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
@@ -69,15 +71,25 @@ try{
     const sprite=document.createElement('canvas');sprite.width=sprite.height=size;
     const s=sprite.getContext('2d');s.imageSmoothingQuality='high';
     const bw=maxX-minX+1,bh=maxY-minY+1,scale=Math.min((size-22)/bw,(size-20)/bh),dw=bw*scale,dh=bh*scale;
-    s.drawImage(tile,minX,minY,bw,bh,(size-dw)/2,size-10-dh,dw,dh);
+    const ground=size-(walk?14:10);
+    s.drawImage(tile,minX,minY,bw,bh,(size-dw)/2,ground-dh,dw,dh);
     if(walk){
+     const pose=document.createElement('canvas');pose.width=pose.height=size;
+     const pctx=pose.getContext('2d');
+     const hip=ground-dh*.46;
      for(let frame=0;frame<4;frame++){
       const stride=[0,1,0,-1][frame],ox=frame*size,oy=index*size;
+      pctx.clearRect(0,0,size,size);
       for(let y=0;y<size;y++){
-       const t=Math.max(0,(y-size*.55)/(size*.45)),shift=stride*3*t*t;
-       out.drawImage(sprite,0,y,size/2,1,ox,oy+y+shift,size/2,1.4);
-       out.drawImage(sprite,size/2,y,size/2,1,ox+size/2,oy+y-shift,size/2,1.4);
+       const t=Math.max(0,Math.min(1,(y-hip)/(ground-hip)));
+       const next=Math.max(0,Math.min(1,(y+1-hip)/(ground-hip)));
+       // Alternate the two sides of the lower body, keeping the torso anchored.
+       const shift=stride*11*t*t,nextShift=stride*11*next*next;
+       const spread=stride*3*t;
+       pctx.drawImage(sprite,0,y,size/2,1,-spread,y+shift,size/2,Math.max(1.1,1.2+nextShift-shift));
+       pctx.drawImage(sprite,size/2,y,size/2,1,size/2+spread,y-shift,size/2,Math.max(1.1,1.2-nextShift+shift));
       }
+      out.drawImage(pose,ox,oy);
      }
     }else out.drawImage(sprite,(index%5)*size,Math.floor(index/5)*size);
    }
@@ -87,7 +99,7 @@ try{
   const file='public/assets/'+dir+'/stage-'+kind+'.webp';const buffer=Buffer.from(result.data,'base64');await writeFile(file,buffer);
   console.log(file,result.width+'x'+result.height,buffer.length+' bytes');
  }
- for(const name of ['forest','crystal']){
+ for(const name of (walkOnly?[]:['forest','crystal'])){
   const data=(await readFile('art-source/varco-boss-'+name+'.wav')).toString('base64');
   const samples=await page.evaluate(async data=>{
    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));

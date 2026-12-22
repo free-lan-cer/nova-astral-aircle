@@ -16,10 +16,10 @@ test('learned ultimates cost no points, overlap and keep independent cooldowns',
  m.learned.push('storm');assert.ok(m.canAwaken('storm'));
  m.ultimateId='storm';assert.ok(m.awaken());
  assert.deepEqual(m.activeUltimates.map(u=>u.id),['meteor','storm']);
- assert.equal(m.ultimateCooldown('meteor'),42);assert.equal(m.ultimateCooldown('storm'),28);
+ assert.equal(m.ultimateCooldown('meteor'),ULTIMATES.meteor.cooldown);assert.equal(m.ultimateCooldown('storm'),ULTIMATES.storm.cooldown);
  assert.equal(m.canAwaken('storm'),false);
  m.step(.05,idle);
- assert.equal(m.ultimateCooldown('meteor'),41.95);assert.equal(m.ultimateCooldown('storm'),27.95);
+ assert.equal(m.ultimateCooldown('meteor'),ULTIMATES.meteor.cooldown-.05);assert.equal(m.ultimateCooldown('storm'),ULTIMATES.storm.cooldown-.05);
 });
 for(const id of ultimateIds)test(id+' runs on combat time, respects cooldown and can be reused',()=>{
   const m=game(id),u=ULTIMATES[id];
@@ -61,17 +61,34 @@ test('meteor prioritizes boss over closest enemy and deals splash damage',()=>{
   m.awaken();
   assert.equal(near.hp,near.maxHp);assert.ok(splash.hp<=0&&boss.hp<boss.maxHp);
 });
+test('black hole gathers enemies before crushing them, and meteor targets the gathered pack',()=>{
+ const m=game('void'),{x,y}=m.player;
+ for(const offset of [-45,0,45])m.spawn('construct',{x:x+200,y:y+offset});
+ m.spawn('eclipse',{x:x+550,y});
+ const [a,b,c,boss]=m.enemies;
+ for(const e of [a,b,c])e.hp=e.maxHp=500;
+ m.awaken();
+ assert.equal(a.hp,500);
+ for(let i=0;i<10;i++)m.step(.05,idle);
+ assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<20);
+ assert.equal(a.hp,500);
+ const center={...m.activeUltimate!.center},bossHp=boss.hp;
+ m.learned.push('meteor');m.ultimateId='meteor';m.awaken();
+ assert.deepEqual(m.activeUltimate!.strikes,[center]);
+ assert.ok([a,b,c].every(e=>e.hp<500));
+ assert.equal(boss.hp,bossHp);
+});
 test('prominence follows the player and reduces contact damage',()=>{
   const m=game('sun'),{x,y}=m.player;
   m.spawn('construct',{x:x+5,y});m.awaken();m.step(.05,{x:1,y:0});
   assert.equal(m.player.hp,97);
   assert.equal(m.activeUltimate?.center.x,m.player.x);
 });
-test('lightning stuns eight separate targets',()=>{
+test('lightning stuns up to ten separate targets',()=>{
   const m=game('storm'),{x,y}=m.player;
-  for(let i=0;i<10;i++)m.spawn('construct',{x:x+25+i*12,y});
-  m.awaken();assert.equal(m.enemies.filter(e=>e.stun>0).length,8);
-  assert.equal(m.activeUltimate?.strikes.length,8);
+ for(let i=0;i<12;i++)m.spawn('construct',{x:x+25+i*12,y});
+ m.awaken();assert.equal(m.enemies.filter(e=>e.stun>0).length,10);
+ assert.equal(m.activeUltimate?.strikes.length,10);
 });
 test('ice stops contact, slows boss, shatters at timeout',()=>{
   const m=game('ice'),{x,y}=m.player;
@@ -97,7 +114,7 @@ test('celestial swords pierce a row once per volley and follow new movement on t
   assert.equal(m.bullets.length,3);
   assert.equal(m.bullets[1].vy,0);
   for(let i=0;i<10;i++)m.step(.025,{x:0,y:-1});
-  assert.deepEqual(m.enemies.map(e=>e.hp),[300,215,215,300]);
+  assert.deepEqual(m.enemies.map(e=>e.hp),[300,205,205,300]);
   for(let i=0;i<10;i++)m.step(.025,{x:0,y:-1});
   assert.equal(m.bullets.length,3);
   assert.ok(m.bullets.every(b=>b.spell==='blade'&&b.vy<0));

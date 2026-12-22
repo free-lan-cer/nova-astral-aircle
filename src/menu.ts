@@ -4,7 +4,8 @@ import { ULTIMATES, ultimateIds, ultimateArt, type UltimateId } from './ultimate
 import {clearTP} from './talismans.ts';
 
 export function emblem(id:UltimateId){
-  return `<img src="${asset('effects/ult-'+ultimateArt(id)+'.webp')}" alt="">`;
+  const path=id==='bastion'?'icons/ward.webp':id==='endstar'?'effects/ult-shatter.webp':'effects/ult-'+ultimateArt(id)+'.webp';
+  return `<img src="${asset(path)}" alt="">`;
 }
 
 const logo=`<svg viewBox="0 0 450 152" role="img" aria-label="NOVA">
@@ -67,9 +68,9 @@ export const home=`
   <h2 id="guide-name">플레이 가이드</h2>
   <p>모바일은 가로 화면을 권장합니다. 가로 전체화면 버튼으로 주소창을 숨기고 화면 회전을 요청할 수 있습니다. 지원하지 않는 브라우저에서는 기기를 직접 가로로 돌려 주세요. 별걸음 아이콘을 누르면 바라보는 방향으로 220만큼 순간 이동하며 0.38초간 피해를 피합니다. 재사용은 6초이며 포인트를 쓰지 않습니다.</p>
   <p>전장을 드래그하거나 WASD / 방향키로 이동하며 발사합니다. 기본 공격은 마지막 방향으로 계속 직선 발사합니다. 기본마법은 하단에서 각각의 쿨타임을 확인할 수 있습니다. 짝수 스테이지 클리어마다 궁극마법을 순서대로 자동 습득합니다. 배운 마법의 아이콘을 클릭·터치해 사용하세요. 이동 드래그를 유지하면서 다른 손으로 마법을 사용할 수 있습니다. ESC로 일시정지합니다.</p>
-  <p>결정을 모아 레벨을 올리세요. 별빛 화살은 고정 기본 공격입니다. 추가 마법은 최대 ${MAX_SPELLS}개까지 장착합니다. 1성 Lv. 1부터 Lv. 5까지 키운 뒤 2성 Lv. 1로 진화하며, 이후에도 각 성급에서 다시 레벨을 올립니다. 쉬움은 최대 3성, 보통 5성, 어려움 7성까지 성장합니다. 높은 성급은 전장을 진행하며 차례로 열립니다.</p>
+  <p>몬스터를 처치하면 즉시 경험치를 얻어 레벨을 올립니다. 별빛 화살은 고정 기본 공격입니다. 추가 마법은 최대 ${MAX_SPELLS}개까지 장착합니다. 1성 Lv. 1부터 Lv. 5까지 키운 뒤 2성 Lv. 1로 진화하며, 이후에도 각 성급에서 다시 레벨을 올립니다. 쉬움은 최대 3성, 보통 5성, 어려움 7성까지 성장합니다. 높은 성급은 전장을 진행하며 차례로 열립니다.</p>
   <h3>궁극마법</h3>
-  ${ultimateIds.map(id=>{const u=ULTIMATES[id];return `<p><b style="color:${u.color}">${u.name}</b> · ${u.duration}초 지속 · 개별 재사용 ${u.cooldown}초<br>${u.effect}</p>`}).join('')}
+  ${ultimateIds.map(id=>{const u=ULTIMATES[id];return `<p><b style="color:${u.color}">${u.name}</b> · ${u.duration}초 지속 · 재사용 ${u.cooldown}초<br>${u.effect}</p>`}).join('')}
   <p>보스는 흡입에 저항하며 동결과 기절은 둔화로 적용됩니다.</p>
   <h3>탈리스만</h3>
   <p>설정의 탈리스만 성장에서 트리를 엽니다. 난이도 완주 시 쉬움 10 TP, 보통 18 TP, 어려움 28 TP를 받고 선으로 연결된 노드를 해금·강화합니다. 각 노드는 3단계까지 강화하며 열린 노드의 효과가 모두 누적됩니다.</p>

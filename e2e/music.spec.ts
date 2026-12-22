@@ -15,8 +15,11 @@ test('new tracks stream on demand, follow biomes and bosses, and preserve pause 
  page.on('pageerror',e=>errors.push(String(e)));
  await page.goto('/?harness=1');await expect(page.locator('#start')).toBeEnabled();
  expect(requested).toEqual([]);
- await page.locator('#start').tap();await advance(page);
  const music=page.locator('#battle-music');
+ await page.locator('#start').tap();
+ await expect(music).toHaveAttribute('src',/stage-01\.mp3/);
+ await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
+ await advance(page);
  await expect(music).toHaveAttribute('src',/stage-02\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  await page.evaluate(()=>(window as any).__NOVA_HARNESS__.setTime(120));
@@ -40,7 +43,9 @@ test('new tracks stream on demand, follow biomes and bosses, and preserve pause 
   await advance(page);await expect(music).toHaveAttribute('src',new RegExp(file.replace('.','\\.')));
   await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
  }
- expect(new Set(requested.map(url=>url.split('/').at(-1))).size).toBe(7);
+ expect([...new Set(requested.map(url=>url.split('/').at(-1)))].sort()).toEqual([
+  'boss-battle.mp3','stage-01.mp3','stage-02.mp3','stage-03.mp3','stage-04.mp3','stage-05.mp3','stage-06.mp3','stage-07.mp3'
+ ]);
  expect(errors).toEqual([]);
 });
 

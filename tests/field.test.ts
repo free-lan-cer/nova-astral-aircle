@@ -20,16 +20,18 @@ test('items drop at the kill location below one percent',()=>{
  f.tick(200);f.drop(pos,()=>.01);assert.equal(f.items.length,0);
  f.drop(pos,()=>0);assert.deepEqual(f.items,[{...pos,kind:'potion'}]);
 });
-test('full HP consumes potion and crystal grants eight XP',()=>{
- const m=sandbox();take(m,'potion');take(m,'nova');
- assert.equal(m.field.items.length,0);assert.equal(m.xp,8);assert.equal(m.phase,'playing');
+test('full HP consumes potion without affecting kill XP',()=>{
+ const m=sandbox();take(m,'potion');
+ assert.equal(m.field.items.length,0);assert.equal(m.xp,0);assert.equal(m.phase,'playing');
 });
-test('regular and golden crystals scale with the stage and kills remain cumulative',()=>{
+test('kill XP scales with the stage and includes boss experience',()=>{
  const m=sandbox();m.stageIndex=5;
  m.spawn('wisp',{x:m.player.x+200,y:m.player.y});m.enemies[0].hp=0;
  m.step(.025,idle);
- assert.equal(m.kills,1);assert.equal(m.gems[0].value,8);
- take(m,'nova');assert.equal(m.xp,17);
+ assert.equal(m.kills,1);assert.equal(m.xp,8);
+ m.spawn('eclipse',{x:m.player.x+400,y:m.player.y});m.boss!.hp=0;
+ m.step(.025,idle);
+ assert.equal(m.kills,2);assert.equal(m.xp,113);assert.equal(m.phase,'upgrade');
 });
 test('thunder hits only enemies in its radius, stuns mobs and slows bosses',()=>{
  const m=sandbox(),{x,y}=m.player;
@@ -41,17 +43,16 @@ test('thunder hits only enemies in its radius, stuns mobs and slows bosses',()=>
  assert.equal(far.hp,far.maxHp);assert.ok(boss.slow>0&&boss.stun===0);
  assert.ok(m.fx.some(f=>f.spell==='thunder'));assert.ok(m.sounds.includes('thunder'));
 });
-test('vacuum attracts distant gems and buffs freeze, refresh and expire',()=>{
+test('field buffs freeze, refresh and expire',()=>{
   const m=sandbox();
-  m.gems=[{id:500,x:55,y:74,value:4}];
-  take(m,'vacuum');
+  take(m,'boots');
   for(let i=0;i<30;i++)m.step(.05,idle);
-  assert.equal(m.gems.length,0);assert.equal(m.xp,4);
-  take(m,'vacuum');assert.equal(m.field.buffs.vacuum,8);
+  assert.ok(m.field.buffs.boots<12);assert.equal(m.xp,0);
+  take(m,'boots');assert.equal(m.field.buffs.boots,12);
   m.togglePause();m.step(.05,idle);
-  assert.equal(m.field.buffs.vacuum,8);m.togglePause();
-  for(let i=0;i<161;i++)m.step(.05,idle);
-  assert.equal(m.field.buffs.vacuum,0);
+  assert.equal(m.field.buffs.boots,12);m.togglePause();
+  for(let i=0;i<241;i++)m.step(.05,idle);
+  assert.equal(m.field.buffs.boots,0);
 });
 test('ward prevents contact, boots and gauntlet scale movement and damage without passive changes',()=>{
   const m=sandbox(),p=m.player;
@@ -68,7 +69,7 @@ test('bomb kills nearby enemies and leaves distant enemies untouched',()=>{
   for(const d of [60,220,490])m.spawn('construct',{x:x+d,y});
   take(m,'bomb');
   assert.equal(m.kills,2);assert.equal(m.enemies.length,1);
-  assert.equal(m.gems.length,2);
+  assert.equal(m.xp,18);
  assert.ok(m.sounds.includes('bomb'));assert.ok(m.fx.some(f=>f.spell==='bomb'));
 });
 test('walking advances with real pursuit and freezes with stun and pause',()=>{

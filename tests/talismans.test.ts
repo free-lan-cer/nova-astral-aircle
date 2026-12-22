@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {emptyProfile,readProfile,growTalisman,profileBonuses,awardClearTP,talismanIds,TALISMANS} from '../src/talismans.ts';
 import {GameModel} from '../src/sim.ts';
 import {STAGES,SPELLS} from '../src/data.ts';
+import {ULTIMATE_BOSS_DAMAGE} from '../src/ultimates.ts';
 test('growth requires the preceding node, consumes TP once and stops at the cap',()=>{
   const p=emptyProfile();p.tp=100;
   assert.equal(growTalisman(p,'blaze'),false);
@@ -46,5 +47,5 @@ test('growth scales actual combat damage, area, cooldown and ultimate power',()=
   m.learned=['meteor'];m.ultimateId='meteor';m.enemies=[];
   m.spawn('eclipse',{x:m.player.x+200,y:m.player.y});
   const before=m.boss!.hp;assert.ok(m.awaken());
-  assert.ok(Math.abs(before-m.boss!.hp-109*1.01*.65)<1e-8);
+  assert.ok(Math.abs(before-m.boss!.hp-109*1.01*ULTIMATE_BOSS_DAMAGE)<1e-8);
 });

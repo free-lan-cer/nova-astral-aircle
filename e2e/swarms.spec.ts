@@ -12,7 +12,8 @@ test('late hard swarms keep combat running and show seven real stars plus Lv on 
  await page.goto('/?harness=1');await page.locator('[data-mode=hard]').tap();await page.locator('#start').tap();
  await page.evaluate(()=>(window as any).__NOVA_HARNESS__.swarmFixture(19,480));
  const snapshot=()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot());
- await expect.poll(async()=>(await snapshot()).enemies).toBe(480);
+ const cap=(await snapshot()).enemyLimit;
+ await expect.poll(async()=>(await snapshot()).enemies).toBe(cap);
  await expect(page.locator('.spell-stars')).toHaveCount(5);
  for(const stars of await page.locator('.spell-stars').all())await expect(stars.locator('svg')).toHaveCount(7);
  for(const stars of await page.locator('.spell-stars-compact').all()){await expect(stars).toBeVisible();await expect(stars).toContainText('×7')}
@@ -36,7 +37,7 @@ test('late hard swarms keep combat running and show seven real stars plus Lv on 
  const sample=testInfo.outputPath('frame-intervals.json');
  const load=await snapshot();
  await writeFile(sample,JSON.stringify({environment:'headless software GPU, mobile viewport; not a physical phone',enemies:load.enemies,rendered:load.renderedEnemies,frames:intervals.length,median:intervals[Math.floor(intervals.length*.5)],p95:intervals[Math.floor(intervals.length*.95)],cpuTop:[...costs].sort((a,b)=>b[1]-a[1]).slice(0,12)}));
- expect(load.enemies).toBe(480);expect(load.renderedEnemies).toBeGreaterThan(0);
+ expect(load.enemies).toBe(cap);expect(load.renderedEnemies).toBeGreaterThan(0);
  await testInfo.attach('emulated-swarm-frame-intervals',{path:sample,contentType:'application/json'});
  await page.screenshot({path:testInfo.outputPath('late-hard-landscape.png')});
  await page.setViewportSize({width:390,height:844});

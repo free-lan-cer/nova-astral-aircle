@@ -30,7 +30,7 @@ test('clear advances only when another stage exists, carrying progress and reset
  const first=STAGES[0];
  const m=new GameModel(42,[first,{...first,name:'next',width:2000}]);
  m.time=m.stageTime=first.duration-.02;
- m.spells.frost=2;m.spells.orbit=5;m.evolved.add('orbit');m.passives.magnet=1;
+ m.spells.frost=2;m.spells.orbit=5;m.evolved.add('orbit');m.passives.wisdom=1;
  m.level=11;
  m.step(.01,idle);
  m.boss!.hp=0;
@@ -39,9 +39,9 @@ test('clear advances only when another stage exists, carrying progress and reset
  assert.equal(m.stageTime,0);
  assert.equal(m.phase,'playing');
  assert.equal(m.bossSpawned,false);
- assert.equal(m.enemies.length+m.gems.length+m.bullets.length+m.fx.length,0);
+ assert.equal(m.enemies.length+m.bullets.length+m.fx.length,0);
  assert.equal(m.spells.frost,2);
- assert.equal(m.level,11);assert.equal(m.passives.magnet,1);assert.ok(m.evolved.has('orbit'));
+ assert.equal(m.level,11);assert.equal(m.passives.wisdom,1);assert.ok(m.evolved.has('orbit'));
  assert.equal(m.player.x,1000);
 });
 test('stockpiled XP cannot reopen the choice panel immediately',()=>{
@@ -157,9 +157,9 @@ test('evolutions change blade count, projectile spread, beam count and blast rea
  assert.ok(comet.kills>=1);
  assert.equal(comet.spellGrowth('flare').radius,117);
 });
-test('passive bonuses affect combat, gem reach and fractional XP without advancing during pause',()=>{
+test('passive bonuses affect combat and fractional kill XP without advancing during pause',()=>{
  const m=new GameModel();
- m.passives={regen:2,magnet:2,wisdom:5,armor:3,power:5};
+ m.passives={regen:2,wisdom:5,armor:3,power:5};
  m.player.facing=0;
  m.spawnTimer=100;
  const p=m.player;
@@ -167,16 +167,16 @@ test('passive bonuses affect combat, gem reach and fractional XP without advanci
  // Keep this target alive for two boosted hits to verify the cooldown and contact damage.
  const hit=SPELLS.star.damage*1.5;
  m.enemies[0].hp=m.enemies[0].maxHp=2*hit+2;
- m.gems.push({x:p.x-170,y:p.y,id:200,value:5});
+ m.spawn('wisp',{x:p.x-170,y:p.y});m.enemies[1].hp=0;
  m.step(.025,idle);
  assert.equal(p.hp,93);
  assert.equal(m.enemies[0].hp,hit+2);
- assert.ok(m.gems[0].x>p.x-170);
+ assert.equal(m.xp,5);
  for(let i=0;i<27;i++)m.step(.025,idle);
  assert.equal(m.enemies[0].hp,2);
  for(let i=0;i<26;i++)m.step(.025,idle);
- assert.equal(m.kills,1);
- assert.equal(m.xp,19);
+ assert.equal(m.kills,2);
+ assert.equal(m.xp,18);
  m.togglePause();
  for(let i=0;i<201;i++)m.step(.025,idle);
  assert.equal(p.hp,86);

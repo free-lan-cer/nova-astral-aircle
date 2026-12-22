@@ -1,22 +1,23 @@
 import type { Enemy, Vec } from './sim.ts';
 
 export const ULTIMATES={
-  void:{name:'블랙홀',effect:'적을 한곳으로 끌어당겨 압축 피해',duration:5,cooldown:30,radius:365,interval:.4,damage:41,color:'#bf9aff'},
-  meteor:{name:'메테오 스톰',effect:'보스를 우선 추적하는 연속 광역 폭격',duration:6,cooldown:42,radius:590,interval:.5,damage:109,color:'#ff9970'},
-  sun:{name:'프로미넌스',effect:'몸을 감싸는 화염 폭풍 · 받는 피해 70% 감소',duration:7,cooldown:38,radius:225,interval:.35,damage:37,color:'#ffd374'},
-  storm:{name:'연쇄 낙뢰',effect:'최대 8명에게 번지는 번개와 감전 기절',duration:4,cooldown:28,radius:480,interval:.4,damage:56,color:'#94baff'},
-  ice:{name:'겨울 왕관',effect:'주변의 적을 동결 · 해제 시 얼음 파편 폭발',duration:6,cooldown:36,radius:390,interval:.6,damage:22,color:'#74f4ff'},
-  blade:{name:'천상의 검',effect:'조준 방향으로 적을 꿰뚫는 성검 세 자루 연사',duration:5,cooldown:34,radius:620,interval:.5,damage:85,color:'#fff1bd',speed:1360,width:21},
-  dawn:{name:"여명의 파동",effect:"연속 충격파로 일반 적을 밀어냅니다",duration:4,cooldown:32,radius:430,interval:.5,damage:77,color:"#ffbd9c"},
-  harvest:{name:"별빛 수확",effect:"명중한 파동마다 체력 4 회복",duration:5,cooldown:40,radius:310,interval:.7,damage:74,color:"#a0ffc2"},
-  bastion:{name:"백야의 성벽",effect:"받는 피해 82% 감소 · 근접 파동",duration:6,cooldown:45,radius:210,interval:.4,damage:47,color:"#b4daff"},
-  endstar:{name:"종언의 별",effect:"남은 체력 35% 이하의 적에게 3배 피해",duration:4,cooldown:50,radius:480,interval:.5,damage:96,color:"#ffa1cf"}
+  void:{name:'블랙홀',effect:'적을 모은 뒤 압축 피해',duration:5,cooldown:34,radius:365,interval:.4,damage:41,color:'#bf9aff'},
+  meteor:{name:'메테오 스톰',effect:'보스 또는 블랙홀에 모인 적을 집중 폭격',duration:6,cooldown:44,radius:590,interval:.5,damage:109,color:'#ff9970'},
+  sun:{name:'프로미넌스',effect:'몸을 감싸는 화염 폭풍 · 받는 피해 70% 감소',duration:7,cooldown:48,radius:225,interval:.35,damage:37,color:'#ffd374'},
+  storm:{name:'연쇄 낙뢰',effect:'최대 10명에게 번지는 번개와 감전 기절',duration:4,cooldown:50,radius:510,interval:.4,damage:60,targets:10,color:'#94baff'},
+  ice:{name:'겨울 왕관',effect:'넓은 범위의 적을 동결 · 해제 시 얼음 파편 폭발',duration:6,cooldown:55,radius:415,interval:.6,damage:22,color:'#74f4ff'},
+  blade:{name:'천상의 검',effect:'조준 방향으로 적을 꿰뚫는 성검 세 자루 연사',duration:5,cooldown:60,radius:650,interval:.5,damage:95,color:'#fff1bd',speed:1360,width:24},
+  dawn:{name:'여명의 파동',effect:'광역 충격파로 일반 적을 밀어내고 둔화',duration:4,cooldown:68,radius:465,interval:.5,damage:90,knockback:42,color:'#ffbd9c'},
+  harvest:{name:'별빛 수확',effect:'명중한 파동마다 최대 체력의 4% 회복 (최소 4)',duration:5,cooldown:75,radius:350,interval:.7,damage:86,healFraction:.04,color:'#a0ffc2'},
+  bastion:{name:'백야의 성벽',effect:'받는 피해 82% 감소 · 주변 적 둔화',duration:7,cooldown:82,radius:245,interval:.4,damage:56,color:'#b4daff'},
+  endstar:{name:'종언의 별',effect:'남은 체력 40% 이하의 적에게 3배 피해',duration:5,cooldown:90,radius:540,interval:.5,damage:116,color:'#ffa1cf'}
 } as const;
 export type UltimateId=keyof typeof ULTIMATES;
 export const ultimateIds=Object.keys(ULTIMATES) as UltimateId[];
 export const starterIds=ultimateIds.slice(0,6);
 export const ultimateArt=(id:UltimateId)=>({dawn:'seal',harvest:'void',bastion:'ice',endstar:'meteor'} as Partial<Record<UltimateId,string>>)[id]??id;
 export const blastRadius=158;
+export const ULTIMATE_BOSS_DAMAGE=.62;
 const distance=(a:Vec,b:Vec)=>Math.hypot(a.x-b.x,a.y-b.y);
 const point=({x,y}:Vec)=>({x,y});
 
@@ -34,7 +35,7 @@ export class Ultimate {
     this.center=point(id==='void'&&target&&distance(player,target)<245?target:player);
   }
   get spec(){return ULTIMATES[this.id]}
-  advance(dt:number,player:Vec & {steering:boolean;facing:number;hp:number;maxHp:number},enemies:Enemy[],stage:number){
+  advance(dt:number,player:Vec & {steering:boolean;facing:number;hp:number;maxHp:number},enemies:Enemy[],stage:number,focus?:Vec){
     this.age+=dt;
     const {interval,duration,radius}=this.spec;
     const finished=this.age>=duration-1e-8;
@@ -55,10 +56,12 @@ export class Ultimate {
       // Select a boss first, then chain to the closest remaining target.
       let target=targets.find(e=>e.kind==='eclipse')??this.closest(player,targets);
       if(this.id==='meteor'){
-        this.strikes.push(point(target));
-        for(const e of enemies)if(distance(e,target)<=blastRadius)e.hp-=this.power(stage,e.kind==='eclipse');
+        const gathered=focus&&distance(player,focus)<=radius&&targets.filter(e=>e.kind!=='eclipse'&&distance(e,focus)<=blastRadius).length>=3;
+        const impact=gathered?focus:target;
+        this.strikes.push(point(impact));
+        for(const e of enemies)if(distance(e,impact)<=blastRadius)e.hp-=this.power(stage,e.kind==='eclipse');
       }else{
-        while(targets.length&&this.strikes.length<8){
+        while(targets.length&&this.strikes.length<ULTIMATES.storm.targets){
           this.strikes.push(point(target));
           target.hp-=this.power(stage,target.kind==='eclipse');
           if(target.kind==='eclipse')target.slow=Math.max(target.slow,.6);
@@ -69,7 +72,7 @@ export class Ultimate {
       }
       return finished;
     }
-    if(this.id==='harvest'&&pulse&&targets.length)player.hp=Math.min(player.maxHp,player.hp+4);
+    if(this.id==='harvest'&&pulse&&targets.length)player.hp=Math.min(player.maxHp,player.hp+Math.max(4,Math.ceil(player.maxHp*ULTIMATES.harvest.healFraction)));
     for(const e of targets){
       const boss=e.kind==='eclipse';
       const power=this.power(stage,boss);
@@ -86,16 +89,26 @@ export class Ultimate {
         if(finished)e.hp-=power*15;
       }
       if(pulse){
-        e.hp-=this.id==='endstar'&&e.hp<=e.maxHp*.35?power*3:power;
+        let damage=power;
+        if(this.id==='void'&&!boss){
+          // Gather before the first burst; the third pulse releases the held damage.
+          const pulseNumber=Math.round(this.nextPulse/interval);
+          if(pulseNumber<=2)damage=0;
+          else if(pulseNumber===3)damage*=3;
+        }
+        if(this.id==='endstar'&&e.hp<=e.maxHp*.4)damage*=3;
+        e.hp-=damage;
         if(this.id==='dawn'&&!boss){
           const d=Math.max(1,distance(e,player));
-          e.x+=(e.x-player.x)*32/d;e.y+=(e.y-player.y)*32/d;
+          e.x+=(e.x-player.x)*ULTIMATES.dawn.knockback/d;e.y+=(e.y-player.y)*ULTIMATES.dawn.knockback/d;
+          e.slow=Math.max(e.slow,.9);
         }
+        if(this.id==='bastion'&&!boss)e.slow=Math.max(e.slow,1.1);
       }
     }
     return finished;
   }
-  power(stage:number,boss=false){return this.spec.damage*(1+stage*.32)*(1+this.damageBonus)*(boss?.65:1)}
+  power(stage:number,boss=false){return this.spec.damage*(1+stage*.32)*(1+this.damageBonus)*(boss?ULTIMATE_BOSS_DAMAGE:1)}
   private closest(from:Vec,targets:Enemy[]){
     return targets.reduce((a,b)=>distance(from,b)<distance(from,a)?b:a);
   }

@@ -58,6 +58,8 @@ root.innerHTML=`${home}
       <span>별걸음</span><small id="evade-clock">준비</small>
     </button>
     <div class="fps" id="fps"></div>
+    <div class="mobile-kills">격파 <strong id="mobile-kills">0</strong></div>
+    <div class="kill-combo" id="kill-combo" hidden><strong id="combo-count">0</strong><span>연속 격파</span></div>
     <div class="notifications" id="notifications" role="status"></div>
     <div class="boss-meter" id="boss-meter" hidden><span id="boss-name"></span><div class="track"><div id="boss-hp"></div></div></div>
     <button class="primary" id="next-stage" hidden>다음 스테이지 →</button>
@@ -88,7 +90,7 @@ root.innerHTML=`${home}
       <div id="spells" class="spell-row"></div>
     </div>
     <div class="traits">
-      <div class="eyebrow">궁극마법 <span>개별 재사용</span></div>
+      <div class="eyebrow">궁극마법</div>
       <div id="ultimate-list"></div>
     </div>
   </div>
@@ -429,7 +431,7 @@ function paintUI(force=false){
       button.setAttribute('aria-label',ULTIMATES[id].name);
       button.className=m.canAwaken(id)?'ready':'';
       button.dataset.ultimate=id;
-      button.insertAdjacentHTML('beforeend','<small>준비</small>');
+      button.insertAdjacentHTML('beforeend','<small aria-hidden="true"></small>');
       const cast=()=>{
         if(m.phase!=='playing')return;
         m.ultimateId=id;
@@ -442,16 +444,19 @@ function paintUI(force=false){
       };
       return button;
     }));
+    ul.classList.toggle('empty',!m.learned.length);
     if(!m.learned.length)ul.textContent='2스테이지 클리어 시 습득';
   }
   ul.querySelectorAll<HTMLButtonElement>('[data-ultimate]').forEach(button=>{
     const id=button.dataset.ultimate as UltimateId;
     const active=m.activeUltimates.find(u=>u.id===id),remaining=m.ultimateCooldown(id);
     const status=active?'발동 '+Math.ceil(active.spec.duration-active.age)+'초':remaining>0?Math.ceil(remaining)+'초':'준비';
-    button.querySelector('small')!.textContent=status;
+    button.querySelector('small')!.textContent=active?String(Math.ceil(active.spec.duration-active.age)):remaining>0?String(Math.ceil(remaining)):'';
     button.classList.toggle('active',!!active);
+    button.classList.toggle('ready',m.canAwaken(id));
     button.disabled=m.phase!=='playing'||!m.canAwaken(id);
-    button.style.setProperty('--ultimate-cooldown',(100*remaining/ULTIMATES[id].cooldown)+'%');
+    const fraction=active?(active.spec.duration-active.age)/active.spec.duration:remaining/ULTIMATES[id].cooldown;
+    button.style.setProperty('--ultimate-cooldown',(100*fraction)+'%');
     button.title=ULTIMATES[id].name+' · '+status+' · 클릭 / 터치로 사용';
   });
   el('level').textContent='LV. '+m.level;
@@ -465,6 +470,10 @@ function paintUI(force=false){
   }
   el('timer').textContent=timeText(m.stageTime);
   el('kills').textContent=String(m.kills);
+  el('mobile-kills').textContent=String(m.kills);
+  const combo=m.killCombo;
+  show('kill-combo',combo>=10&&m.phase==='playing');
+  if(combo>=10)el('combo-count').textContent=combo.toLocaleString('ko-KR');
   for(const tile of Array.from(el('spells').querySelectorAll<HTMLElement>('[data-spell]'))){
     const id=tile.dataset.spell as SpellId;
     const clock=m.attackClock(id);
@@ -511,7 +520,7 @@ function paintUI(force=false){
     el('result-stage').textContent=el('stage-number').textContent+' · '+m.stage.name;
     el('result-title').textContent=m.phase==='won'?'모든 스테이지 클리어':'별빛이 잠들다';
     const outOfTime=m.phase==='lost'&&m.stageTime>=m.stage.duration;
-    el('result-info').textContent=timeText(m.time)+' 생존 · '+m.kills+' 격파 · LV. '+m.level+(outOfTime?' · 시간 내 보스 격파 실패':'');
+    el('result-info').textContent=timeText(m.time)+' 생존 · '+m.kills+' 격파 · LV. '+m.level+(m.bestKillCombo>=10?' · 최대 연속 격파 '+m.bestKillCombo:'')+(outOfTime?' · 시간 내 보스 격파 실패':'');
     if(m.phase==='won'&&m.stages===STAGES)el('result-info').textContent+=' · 보통 난이도 해금';
     if(m.phase==='won'&&m.stages===NORMAL_STAGES)el('result-info').textContent+=' · 어려움 난이도 해금';
     if(m.phase==='won')el('result-info').textContent+=' · 습득 '+ULTIMATES[m.ultimateId].name;
@@ -927,10 +936,13 @@ class AstralScene extends Phaser.Scene {
     if(v.texture.key!==texture)v.setTexture(texture,frame);
     else if(Number(v.frame.name)!==frame)v.setFrame(frame);
     v.setDepth(boss?3.2:e.kind==='runner'?3.1:3);
-    const lift=e.moving?Math.sin(phase*Math.PI*2)**2:0;
-    const ground=e.y+size*(.37-lift*.019);
-    this.shadows.get(e.id)!.setVisible(true).setPosition(e.x,ground).setDisplaySize(size*(.74-.11*lift),size*.22);
-    v.setVisible(true).setPosition(e.x,e.y-size*(.05+lift*.041)).setFlipX(e.left)
+    const sway=e.moving?Math.sin(phase*Math.PI*2):0;
+    const lift=e.moving?Math.abs(sway):0;
+    const roll=sway*(boss?.035:.08);
+    const ground=e.y+size*.37;
+    this.shadows.get(e.id)!.setVisible(true).setPosition(e.x,ground).setDisplaySize(size*(.74-.15*lift),size*(.22-.025*lift));
+    v.setVisible(true).setPosition(e.x+sway*size*.025,e.y-size*(.05+lift*.085)).setFlipX(e.left)
+      .setDisplaySize(size*(1+.035*lift),size*(1-.025*lift)).setRotation(roll)
       .setTint(e.stun>0?0x73f5ff:e.slow>0?0xa2cdff:e.kind==='runner'?0xffb18c:e.kind==='construct'?0xd5e0ff:0xffffff);
     if(e.kind==='eclipse'||e.hp<e.maxHp){this.dynamic.fillStyle(0x091326,.8);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72,5);this.dynamic.fillStyle(e.kind==='eclipse'?0xff718d:0x80cfb0);this.dynamic.fillRect(e.x-size*.36,e.y-size*.45,size*.72*e.hp/e.maxHp,4)}
   }
@@ -955,12 +967,6 @@ class AstralScene extends Phaser.Scene {
     // Retain threatening silhouettes above ordinary mobs in dense groups.
     for(const e of m.enemies)if(e.kind==='eclipse'||e.kind==='runner')this.renderEnemy(e,m);
     for(const e of m.enemies)if(e.kind!=='eclipse'&&e.kind!=='runner')this.renderEnemy(e,m);
-    for(const gem of m.gems){
-      if(!this.view.contains(gem.x,gem.y,16))continue;
-      const r=Math.min(10,4+Math.log2(Math.max(1,gem.value/4)));
-      g.fillStyle(gem.value>=48?0xffd68b:0x87f4e6,.92);
-      g.fillTriangle(gem.x,gem.y-r*1.5,gem.x+r,gem.y,gem.x,gem.y+r*1.5).fillTriangle(gem.x,gem.y-r*1.5,gem.x-r,gem.y,gem.x,gem.y+r*1.5);
-    }
     trails(g,m,this.view);
     this.drawMagic(m);
     this.drawLights(m);
@@ -1028,7 +1034,7 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
       if(!model)return;
       model.stageIndex=Math.max(0,Math.min(model.stages.length-1,stage));model.stageTime=100;model.phase='playing';model.options=[];
       model.player.x=model.stage.width/2;model.player.y=model.stage.height/2;model.player.hitCooldown=9999;
-      model.enemies=[];model.bullets=[];model.gems=[];model.fx=[];model.activeUltimates=[];model.ultimateCooldowns={};
+      model.enemies=[];model.bullets=[];model.fx=[];model.activeUltimates=[];model.ultimateCooldowns={};
       model.spawnTimer=9999;model.bossSpawned=true;model.bossDefeated=false;model.level=80;model.xp=0;
       model.spells={star:1,frost:5,orbit:5,garden:5,chain:5,flare:5};model.evolved.clear();model.evolutionRanks={};
       for(const id of model.equipped){model.evolutionRanks[id]=model.evolutionLimit();model.evolved.add(id)}

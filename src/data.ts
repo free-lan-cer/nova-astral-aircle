@@ -10,14 +10,14 @@ export const STAGE_SECONDS=180;
 export const BOSS_SECONDS=120;
 export const BOSS_WARNING_SECONDS=1.35;
 export const STAGE_RECOVERY=.6; // fraction of missing HP restored on a cleared stage
-export const gemValue=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
+export const killXP=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
 let stageNumber=0;
 function stage(spec:Omit<Stage,'duration'|'wavesEnd'|'bossAt'|'health'|'bossHp'>):Stage{
  const index=stageNumber++;
  const last=spec.waves.at(-1)!.at;
  return {...spec,width:Math.round(spec.width*.85),height:Math.round(spec.height*.92),duration:STAGE_SECONDS,wavesEnd:STAGE_SECONDS-5,
   health:Math.round((1+index*.22+index*index*.008)*1000)/1000,
-  bossHp:2900+index*640+index*index*130,bossAt:BOSS_SECONDS,
+  bossHp:Math.round((2900+index*640+index*index*130)*1.08),bossAt:BOSS_SECONDS,
   waves:spec.waves.map((w,i)=>({...w,at:Math.round(w.at/last*BOSS_SECONDS),
     interval:w.count/((1.05+index*.47)*(1+i*.15))}))};
 }
@@ -138,7 +138,7 @@ export const NORMAL_STAGES:readonly [Stage,...Stage[]]=[
  normalStage(STAGES[0],0),...STAGES.slice(1).map((s,i)=>normalStage(s,i+1)),
  ...beyond.map(([name,bossName,source,tint],i):Stage=>({
    ...STAGES[source],name,bossName,tint,pattern:'spiral',health:5.2+i*.35,speed:1.36+i*.02,
-   bossHp:20500+i*2200,waves:STAGES[9].waves.map(w=>({...w,count:w.count+1,interval:w.interval/(1.03+i*.03)}))
+   bossHp:Math.round((20500+i*2200)*1.08),waves:STAGES[9].waves.map(w=>({...w,count:w.count+1,interval:w.interval/(1.03+i*.03)}))
  }))
 ];
 const finalFrontiers=[
@@ -154,7 +154,7 @@ export const HARD_STAGES:readonly [Stage,...Stage[]]=[
  hardStage(NORMAL_STAGES[0]),...NORMAL_STAGES.slice(1).map(hardStage),
  ...finalFrontiers.map(([name,bossName,source,tint],i):Stage=>({
    ...NORMAL_STAGES[14],map:STAGES[source].map,name,bossName,tint,pattern:'fault',
-   health:7.7+i*.4,speed:1.5+i*.02,bossHp:36500+i*2800,
+   health:7.7+i*.4,speed:1.5+i*.02,bossHp:Math.round((36500+i*2800)*1.08),
    waves:hardStage(NORMAL_STAGES[14]).waves.map(w=>({...w,count:w.count+2,interval:w.interval/(1+i*.025)}))
  }))
 ];
@@ -179,10 +179,9 @@ export const PASSIVES={
  vigor:{name:'별빛 갑옷',description:'레벨마다 최대·현재 체력 +20.',max:10,icon:'vigor'},
  haste:{name:'바람걸음',description:'레벨마다 이동 속도 +22.',max:10,icon:'haste'},
  power:{name:'별의 힘',description:'레벨마다 기본마법 피해 +10%p. 레벨별 증가량은 합산됩니다.',max:10,icon:'power'},
- magnet:{name:'별빛 자석',description:'레벨마다 결정 흡입 거리 +35.',max:10,icon:'magnet'},
  armor:{name:'달의 방패',description:'받는 피해가 1 줄어듭니다.',max:10,icon:'armor'},
  regen:{name:'새싹',description:'전투 중 5초마다 체력을 1 회복합니다.',max:10,icon:'regen'},
- wisdom:{name:'별 읽기',description:'레벨마다 결정 경험치 +8%p.',max:10,icon:'wisdom'}
+ wisdom:{name:'별 읽기',description:'레벨마다 몬스터 처치 경험치 +8%p.',max:10,icon:'wisdom'}
 } as const;
 export type PassiveId=keyof typeof PASSIVES;
 export type UpgradeId=SpellId|PassiveId|`evolve:${SpellId}`;

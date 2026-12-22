@@ -73,7 +73,10 @@ test('passive caps extend with difficulty and every level keeps its full gain',(
  const xpAt=(level:number)=>{
    const m=new GameModel(1,NORMAL_STAGES);
    m.passives.wisdom=level;m.spawnTimer=1000;
-   m.gems.push({id:1,x:m.player.x,y:m.player.y,value:10});
+   m.spells={};
+   m.spawn('wisp',{x:m.player.x+200,y:m.player.y});
+   m.spawn('runner',{x:m.player.x+400,y:m.player.y});
+   for(const enemy of m.enemies)enemy.hp=0;
    m.step(.025,{x:0,y:0});
    return m.xp;
  };
@@ -87,6 +90,15 @@ test('normal awards seven distinct ultimates for even stage victories',()=>{
    assert.equal(new Set(m.learned).size,Math.floor(i/2));
  }
  assert.equal(m.phase,'won');
+});
+
+test('the final hard stage starts with all ten ultimate spells available',()=>{
+ const m=new GameModel(1,HARD_STAGES);
+ for(let i=1;i<=19;i++){
+  m.bossDefeated=true;assert.ok(m.advanceStage());
+  assert.equal(m.learned.length,i===19?10:Math.floor(i/2));
+ }
+ assert.equal(m.stageIndex,19);assert.ok(m.canAwaken('endstar'));
 });
 
 test('a cleared stage restores sixty percent of missing HP without erasing damage',()=>{

@@ -14,7 +14,7 @@ test('ten connected stages carry upgrades through projectile boss kills',()=>{
   assert.equal(m.phase,'upgrade');
   assert.ok(m.choose(m.options[0]));
   levels.push(m.level);
-  m.enemies=[];m.gems=[];m.bullets=[];
+  m.enemies=[];m.bullets=[];
   m.player.hp=m.player.maxHp;
   m.player.facing=0;
   m.stageTime=m.stage.bossAt;
