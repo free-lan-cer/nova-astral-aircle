@@ -427,7 +427,7 @@ export class GameModel {
     const evolved=this.evolved.has(id);
     const growth=this.spellGrowth(id);
     if(id==='chain')return this.chainLightning(level);
-    const target=p.steering||id==='star'?undefined:this.autoTarget(id);
+    const target=id==='star'?undefined:(p.steering&&(id==='frost'||id==='flare')?this.nearest(p.x,p.y):p.steering?undefined:this.autoTarget(id));
     if(!p.steering&&!target&&id!=='star'&&id!=='thunder'&&id!=='butterfly')return false;
     const aim=target?Math.atan2(target.y-p.y,target.x-p.x):this.facingAngle;
 
@@ -468,14 +468,14 @@ export class GameModel {
       for(let i=0;i<count&&this.bullets.length<150;i++){
         let angle=aim;
         let lock:number|null=null;
-        if(id==='butterfly'){
-          angle+=(i-(count-1)/2)*.72;
+        if(id==='butterfly'||id==='frost'||id==='flare'){
+          if(id==='butterfly')angle+=(i-(count-1)/2)*.72;
           const next=this.nearest(p.x,p.y,locked)??this.nearest(p.x,p.y);
           if(next&&sq(next.x-p.x,next.y-p.y)<=growth.range**2){
             lock=next.id;locked.push(next.id);
           }
         }
-        if(id==='frost')angle+=(i-(count-1)/2)*Math.min(.28,2.1/(count-1));
+        if(id==='frost')angle+=(i-(count-1)/2)*Math.min(.22,1.7/(count-1));
         if(id==='sunwheel')angle+=(i-(count-1)/2)*.35;
         const speed=SPELLS[id].speed;
         const dx=Math.cos(angle),dy=Math.sin(angle);
@@ -540,17 +540,19 @@ export class GameModel {
   }
   private travel(b:Projectile,dt:number){
     const spec=b.spell==='blade'?ULTIMATES.blade:SPELLS[b.spell];
-    const target=b.returning?this.player:b.spell==='butterfly'?
+    const guided=b.spell==='butterfly'||b.spell==='frost'||b.spell==='flare';
+    const target=b.returning?this.player:guided?
       this.enemies.find(e=>e.id===b.target&&e.hp>0)??this.nearest(b.x,b.y):null;
     if(target){
       const d=length(target.x-b.x,target.y-b.y);
       if(b.returning)b.remaining=d;
-      if(b.spell==='butterfly'){
+      if(guided){
         if('id' in target)b.target=target.id;
-        // Turn gradually, letting the two wings separate just after launch.
         const heading=Math.atan2(b.vy,b.vx);
         const diff=Math.atan2(target.y-b.y,target.x-b.x)-heading;
-        const turn=dt*(d<68?35:this.spellGrowth('butterfly').range-b.remaining<34?2:14);
+        const agility=b.spell==='butterfly'?14:b.spell==='flare'?3.8:2.8;
+        const trackRange=b.spell==='butterfly'?SPELLS.butterfly.range:b.spell==='flare'?SPELLS.flare.range:SPELLS.frost.range;
+        const turn=dt*(d<68?35:trackRange-b.remaining<34?2:agility);
         const angle=heading+clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-turn,turn);
         b.vx=Math.cos(angle)*spec.speed;b.vy=Math.sin(angle)*spec.speed;
       }else if(d>0){b.vx=(target.x-b.x)/d*spec.speed;b.vy=(target.y-b.y)/d*spec.speed}
