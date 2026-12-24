@@ -32,7 +32,7 @@ export const home=`
       </figure>
       <div class="preparation">
         <section class="expedition-panel">
-          <div class="section-heading"><h2>전장 선택</h2><span id="route-summary">10스테이지 · 최대 30분</span></div>
+          <div class="section-heading"><h2>전장 선택</h2><span id="route-summary">10스테이지 · 최대 20분</span></div>
           <div id="difficulty-cards" role="group" aria-label="난이도 선택">
             ${(['easy','normal','hard'] as const).map((mode,i)=>`<button class="battle-card" data-mode="${mode}" aria-pressed="${i===0}" ${i?'disabled':''}>
               <img src="${asset(STAGES[[0,4,9][i]].map)}" alt="">
@@ -83,7 +83,7 @@ export const home=`
   <p>아이템 위로 이동해 획득하세요. 같은 효과를 다시 얻으면 시간이 갱신됩니다. 몬스터 처치 시 처음에는 1%, 이후 전장과 밀집도에 따라 감소하는 확률로 아이템이 떨어집니다. 결정이 많아지면 경험치를 가까운 결정에 합쳐 크게 표시하므로 몰이사냥 뒤에 회수하세요.</p>
   ${itemKinds.map(id=>{const it=ITEMS[id];return `<p class="guide-item"><img src="${asset('icons/'+id+'.webp')}" alt=""><span>${it.name} · ${it.effect} ${it.seconds?it.seconds+'초':''}</span></p>`}).join('')}
   <h3>스테이지</h3>
-  <p>궁극마법은 포인트 소모 없이 각자의 쿨타임으로 사용하며 여러 종류를 함께 발동할 수 있습니다. 기본마법으로 생존하고 궁극마법을 조합해 몬스터를 모아 파밍하세요. 2분에 보스가 등장하고 3분에 전장이 끝납니다. 보스 격파 후 다음 전장으로 이동하거나 남은 시간 동안 파밍할 수 있습니다.</p>
+  <p>궁극마법은 포인트 소모 없이 각자의 쿨타임으로 사용하며 여러 종류를 함께 발동할 수 있습니다. 기본마법으로 생존하고 궁극마법을 조합해 몬스터를 모아 파밍하세요. 1분에 보스가 등장하고 2분에 전장이 끝납니다. 보스 격파 후 다음 전장으로 이동하거나 남은 시간 동안 파밍할 수 있습니다.</p>
   <ol class="journey">${STAGES.map(stage=>`<li><img loading="lazy" src="${asset(stage.map)}" alt="">${stage.name}</li>`).join('')}</ol>
   <div id="best-score"></div>
 </dialog>

@@ -20,7 +20,7 @@ export class Field {
   buffs:Record<Buff,number>={ward:0,boots:0,fury:0};
   drop(pos:Vec,random:()=>number,stageIndex=0,pressure=1){
     // Keep the per-item drop chance after removing the two XP pickups.
-    if(random()>=(.01*5/7)/(1+Math.max(0,stageIndex)*.14)/Math.max(1,pressure)||this.items.length>=18)return;
+    if(random()>=(.009*5/7)/(1+Math.max(0,stageIndex)*.14)/Math.max(1,pressure)||this.items.length>=18)return;
     this.items.push({x:pos.x,y:pos.y,kind:itemKinds[Math.floor(random()*itemKinds.length)]});
   }
   tick(dt:number){

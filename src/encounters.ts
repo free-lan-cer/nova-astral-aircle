@@ -12,12 +12,12 @@ export function encounterPlan(stageCount:number,stageIndex:number,time:number){
  const difficulty:EncounterDifficulty=stageCount<=10?'easy':stageCount<=15?'normal':'hard';
  const config=settings[difficulty],stage=Math.max(0,stageIndex);
  const campaign=clamp(stage/9,0,1),extension=clamp((stage-9)/10,0,1);
- const ramp=clamp((time-35)/85,0,1),cycle=((time%32)+32)%32;
+ const ramp=clamp((time-15)/45,0,1),cycle=((time%32)+32)%32;
  const surge=time>=60&&cycle<8,breather=time>=60&&cycle>=26;
  const pulse=surge?1.17:breather?.82:1;
  const openingBoost=1+.9*(1-clamp((time-15)/45,0,1));
- const firstLockedBoss=stage===1&&time>=120?(difficulty==='easy'?.84:.78):1;
- const preBossRelief=stage===1&&time>=90&&time<120?1-.16*clamp((time-90)/30,0,1):1;
+ const firstLockedBoss=stage===1&&time>=60?(difficulty==='easy'?.84:.78):1;
+ const preBossRelief=stage===1&&time>=45&&time<60?1-.16*clamp((time-45)/15,0,1):1;
  const normalSpawn=difficulty==='normal'?([.94,.94,.92,.92,.94,.96,.98][stage]??1):1;
  const normalSpeed=difficulty==='normal'?([1,1,.86,.9,.94,.97][stage]??1):1;
  const normalRunner=difficulty==='normal'?([1,1,.6,.7,.8,.9][stage]??1):1;

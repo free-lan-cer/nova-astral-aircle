@@ -328,9 +328,11 @@ export class GameModel {
   }
   private hurt(amount:number){
     if(this.player.hitCooldown>0||this.evadeInvulnerability>0||this.field.buffs.ward>0)return;
-    if(this.activeUltimates.some(u=>u.id==='bastion'))amount=Math.ceil(amount*.18);
-    else if(this.activeUltimates.some(u=>u.id==='sun'))amount=Math.ceil(amount*.3);
-    this.player.hp-=Math.max(1,amount-(this.passives.armor??0));
+    if(this.activeUltimates.some(u=>u.id==='bastion'))amount=Math.ceil(amount*.32);
+    else if(this.activeUltimates.some(u=>u.id==='sun'))amount=Math.ceil(amount*.45);
+    amount*=1+Math.max(0,this.stageIndex-1)*.025;
+    amount=Math.ceil(amount*(1-Math.min(.3,(this.passives.armor??0)*.03)));
+    this.player.hp-=Math.max(1,amount);
     this.player.hitCooldown=.78;
     this.sounds.push('hit');
   }

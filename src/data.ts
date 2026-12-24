@@ -6,10 +6,10 @@ export interface Stage {
  pattern:'pulse'|'roots'|'line'|'cross'|'eclipse'|'tide'|'clock'|'thorns'|'storm'|'nova'|'spiral'|'fault';
  waves:readonly {at:number;interval:number;count:number;constructChance:number}[];
 }
-export const STAGE_SECONDS=180;
-export const BOSS_SECONDS=120;
+export const STAGE_SECONDS=120;
+export const BOSS_SECONDS=60;
 export const BOSS_WARNING_SECONDS=1.35;
-export const STAGE_RECOVERY=.6; // fraction of missing HP restored on a cleared stage
+export const STAGE_RECOVERY=.28; // fraction of missing HP restored on a cleared stage
 export const killXP=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
 let stageNumber=0;
 function stage(spec:Omit<Stage,'duration'|'wavesEnd'|'bossAt'|'health'|'bossHp'>):Stage{
@@ -132,7 +132,7 @@ const beyond=[
 ] as const;
 function normalStage(s:Stage,index:number):Stage{
  const opening=index<3;
- return {...s,health:s.health*(opening?1.05:1.09),bossHp:Math.round(s.bossHp*.93*.95),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.96)}))};
+ return {...s,health:s.health*(opening?1.05:1.09),bossHp:Math.round(s.bossHp*.93*.95*1.15),waves:s.waves.map(w=>({...w,interval:w.interval*(opening?.98:.96)}))};
 }
 export const NORMAL_STAGES:readonly [Stage,...Stage[]]=[
  normalStage(STAGES[0],0),...STAGES.slice(1).map((s,i)=>normalStage(s,i+1)),
@@ -147,7 +147,7 @@ const finalFrontiers=[
  ['마지막 별문','밤의 종결자',9,0xeaa7f2]
 ] as const;
 function hardStage(s:Stage):Stage{
- return {...s,health:s.health*1.04,speed:s.speed*1.008,bossHp:Math.round(s.bossHp*1.22),
+ return {...s,health:s.health*1.12,speed:s.speed*1.008,bossHp:Math.round(s.bossHp*1.35),
    waves:s.waves.map(w=>({...w,interval:w.interval*.95}))};
 }
 export const HARD_STAGES:readonly [Stage,...Stage[]]=[
@@ -158,7 +158,7 @@ export const HARD_STAGES:readonly [Stage,...Stage[]]=[
    waves:hardStage(NORMAL_STAGES[14]).waves.map(w=>({...w,count:w.count+2,interval:w.interval/(1+i*.025)}))
  }))
 ];
-export const GROWTH={first:20,increment:32,curve:.45,minGap:6};
+export const GROWTH={first:24,increment:38,curve:.52,minGap:6};
 export const EVASION={name:'별걸음',distance:220,cooldown:6,invulnerability:.38} as const;
 export const MAX_SPELLS=5;
 export const SPELLS={
@@ -179,17 +179,17 @@ export const PASSIVES={
  vigor:{name:'별빛 갑옷',description:'레벨마다 최대·현재 체력 +20.',max:10,icon:'vigor'},
  haste:{name:'바람걸음',description:'레벨마다 이동 속도 +22.',max:10,icon:'haste'},
  power:{name:'별의 힘',description:'레벨마다 기본마법 피해 +10%p. 레벨별 증가량은 합산됩니다.',max:10,icon:'power'},
- armor:{name:'달의 방패',description:'받는 피해가 1 줄어듭니다.',max:10,icon:'armor'},
+ armor:{name:'달의 방패',description:'받는 피해가 레벨당 3% 감소합니다.',max:10,icon:'armor'},
  regen:{name:'새싹',description:'전투 중 5초마다 체력을 1 회복합니다.',max:10,icon:'regen'},
  wisdom:{name:'별 읽기',description:'레벨마다 몬스터 처치 경험치 +8%p.',max:10,icon:'wisdom'}
 } as const;
 export type PassiveId=keyof typeof PASSIVES;
 export type UpgradeId=SpellId|PassiveId|`evolve:${SpellId}`;
 export const ENEMIES={
- runner:{name:'황혼 추적자',hp:48,speed:112,radius:18,xp:6,damage:9},
- wisp:{name:'그림자 정령',hp:23,speed:60,radius:19,xp:4,damage:5},
- construct:{name:'수정 수호체',hp:68,speed:41,radius:25,xp:9,damage:10},
- eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:34,radius:54,xp:50,damage:18}
+ runner:{name:'황혼 추적자',hp:48,speed:112,radius:18,xp:6,damage:11},
+ wisp:{name:'그림자 정령',hp:23,speed:60,radius:19,xp:4,damage:6},
+ construct:{name:'수정 수호체',hp:68,speed:41,radius:25,xp:9,damage:12},
+ eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:34,radius:54,xp:50,damage:21}
 } as const;
 export type EnemyKind=keyof typeof ENEMIES;
 export const LYRA_SHEET={path:'characters/lyra-directions.webp',frameSize:192};
