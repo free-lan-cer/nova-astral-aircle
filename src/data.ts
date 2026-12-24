@@ -163,7 +163,7 @@ export const EVASION={name:'별걸음',distance:220,cooldown:6,invulnerability:.
 export const MAX_SPELLS=5;
 export const SPELLS={
  star:{name:'별빛 화살',unlockedAt:1,element:'빛',description:'마지막으로 바라본 방향으로 직선 화살을 계속 발사합니다.',color:0x80edfa,cooldown:.65,damage:28,max:1,range:490,speed:680,width:8},
- frost:{name:'고드름 부채',unlockedAt:1,evolution:{name:'눈보라',description:'별마다 고드름이 한 발 늘고 부채 범위가 넓어집니다.'},element:'냉기',description:'고드름 세 개가 부채꼴로 날아가 적을 꿰뚫고 느리게 합니다.',color:0x96bfff,cooldown:2,damage:32,max:5,range:360,speed:510,width:14},
+ frost:{name:'고드름 부채',unlockedAt:1,evolution:{name:'눈보라',description:'별마다 고드름이 한 발 늘고 부채 범위가 넓어집니다.'},element:'냉기',description:'고드름 세 개가 부채꼴로 날아가 적을 꿰뚫고 느리게 합니다.',color:0x96bfff,cooldown:2.5,damage:25,max:5,range:300,speed:510,width:8},
  orbit:{name:'달빛 낫',unlockedAt:1,evolution:{name:'초승달 춤',description:'별이 늘면 낫의 수와 회전 반경이 커집니다.'},element:'궤도',description:'두 자루의 낫이 리라 주위를 돌며 닿은 적을 벱니다.',color:0xffdb86,cooldown:.48,damage:20,max:5,range:78,width:28},
  butterfly:{name:'별나비',unlockedAt:3,evolution:{name:'은하 나비떼',description:'별이 늘면 나비 수와 추적 사거리가 증가합니다.'},element:'유도',description:'두 마리가 곡선을 그리며 적을 추적하고, 표적이 사라지면 다른 적을 찾습니다.',color:0xff99fc,cooldown:1.3,damage:36,max:5,range:880,speed:470,width:14},
  garden:{name:'서리 결계',unlockedAt:4,evolution:{name:'빙결 성역',description:'별마다 결계가 조금 넓어지고 일반 적을 잠시 동결합니다.'},element:'냉기',description:'리라를 따라다니는 작은 서리 영역입니다. 0.5초마다 냉기 피해를 주고 적을 느리게 합니다.',color:0x94e5ff,cooldown:.5,damage:24,max:5,range:0,radius:115,evolvedRadius:121,interval:.5},

@@ -550,7 +550,7 @@ export class GameModel {
         if('id' in target)b.target=target.id;
         const heading=Math.atan2(b.vy,b.vx);
         const diff=Math.atan2(target.y-b.y,target.x-b.x)-heading;
-        const agility=b.spell==='butterfly'?14:b.spell==='flare'?3.8:2.8;
+        const agility=b.spell==='butterfly'?14:b.spell==='flare'?3.8:1.8;
         const trackRange=b.spell==='butterfly'?SPELLS.butterfly.range:b.spell==='flare'?SPELLS.flare.range:SPELLS.frost.range;
         const turn=dt*(d<68?35:trackRange-b.remaining<34?2:agility);
         const angle=heading+clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-turn,turn);
