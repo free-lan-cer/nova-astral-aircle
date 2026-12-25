@@ -155,7 +155,7 @@ function currentDifficulty():Difficulty{
 function renderPreparation(){
   const mode=currentDifficulty();
   const count=mode==='hard'?20:mode==='normal'?15:10;
-  el('route-summary').textContent=count+'스테이지 · 최대 '+count*3+'분';
+  el('route-summary').textContent=count+'스테이지 · 최대 '+count*2+'분';
   document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(button=>{
     const id=button.dataset.mode as Difficulty;
     const unlocked=id==='easy'||(id==='normal'?clears.easy:clears.normal);

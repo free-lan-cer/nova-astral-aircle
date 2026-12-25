@@ -37,7 +37,7 @@ export const home=`
             ${(['easy','normal','hard'] as const).map((mode,i)=>`<button class="battle-card" data-mode="${mode}" aria-pressed="${i===0}" ${i?'disabled':''}>
               <img src="${asset(STAGES[[0,4,9][i]].map)}" alt="">
               <span class="battle-card-title">${['쉬움','보통','어려움'][i]}<span class="mode-state"></span></span>
-              <span class="battle-card-route">${[10,15,20][i]}스테이지 · 최대 ${[30,45,60][i]}분</span>
+              <span class="battle-card-route">${[10,15,20][i]}스테이지 · 최대 ${[20,30,40][i]}분</span>
               <span class="battle-card-reward">완주 보상 +${clearTP[mode]} TP</span>
               <span class="mode-access">${['바로 시작 가능','쉬움 완주 시 해금','보통 완주 시 해금'][i]}</span>
             </button>`).join('')}
