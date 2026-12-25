@@ -1,9 +1,9 @@
 export type EncounterDifficulty='easy'|'normal'|'hard';
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const settings={
- easy:{spawn:1.2,maxRate:28,speed:.97,baseLimit:132,maxLimit:340,extraLimit:34,runner:0,wispSpeed:158,constructSpeed:120,runnerSpeed:224},
- normal:{spawn:1.3,maxRate:37,speed:1,baseLimit:150,maxLimit:400,extraLimit:52,runner:.022,wispSpeed:172,constructSpeed:134,runnerSpeed:244},
- hard:{spawn:1.47,maxRate:46,speed:1.01,baseLimit:168,maxLimit:455,extraLimit:68,runner:.045,wispSpeed:178,constructSpeed:140,runnerSpeed:246}
+ easy:{spawn:1.2,maxRate:28,speed:.97,baseLimit:132,maxLimit:408,extraLimit:34,runner:0,wispSpeed:158,constructSpeed:120,runnerSpeed:224},
+ normal:{spawn:1.3,maxRate:37,speed:1,baseLimit:150,maxLimit:480,extraLimit:52,runner:.022,wispSpeed:172,constructSpeed:134,runnerSpeed:244},
+ hard:{spawn:1.47,maxRate:46,speed:1.01,baseLimit:168,maxLimit:546,extraLimit:68,runner:.045,wispSpeed:178,constructSpeed:140,runnerSpeed:246}
 } as const;
 
 // All pressure changes use combat time, so pause, level-up and tab changes cannot
@@ -23,10 +23,10 @@ export function encounterPlan(stageCount:number,stageIndex:number,time:number){
  const normalRunner=difficulty==='normal'?([1,1,.6,.7,.8,.9][stage]??1):1;
  return {
   difficulty,surge,breather,
-  spawnScale:config.spawn*1.3*(1+campaign*.25+extension*.16)*(1+ramp*.55)*pulse*firstLockedBoss*preBossRelief*normalSpawn*openingBoost,
-  maxSpawnRate:config.maxRate*pulse,
+  spawnScale:config.spawn*1.56*(1+campaign*.25+extension*.16)*(1+ramp*.55)*pulse*firstLockedBoss*preBossRelief*normalSpawn*openingBoost,
+  maxSpawnRate:config.maxRate*1.2*pulse,
   packBonus:Math.max(0,Math.floor(campaign*1.3+ramp*1.5)+(difficulty==='hard'?1:0)),
-  enemyLimit:Math.min(config.maxLimit,Math.floor(config.baseLimit+stage*15+ramp*config.extraLimit)),
+  enemyLimit:Math.min(config.maxLimit,Math.floor((config.baseLimit+stage*15+ramp*config.extraLimit)*1.2)),
   speedScale:config.speed*(1+campaign*.42+extension*.08)*(1+ramp*.2)*normalSpeed,
   speedCaps:{wisp:config.wispSpeed,construct:config.constructSpeed,runner:config.runnerSpeed},
   runnerChance:stage<2?0:Math.min(.22,.025+campaign*.11+extension*.04+config.runner+(surge?.03:0))*normalRunner,

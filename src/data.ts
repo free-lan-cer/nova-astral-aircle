@@ -8,7 +8,7 @@ export interface Stage {
 }
 export const STAGE_SECONDS=120;
 export const BOSS_SECONDS=60;
-export const BOSS_WARNING_SECONDS=1.35;
+export const BOSS_WARNING_SECONDS=1.55;
 export const STAGE_RECOVERY=.28; // fraction of missing HP restored on a cleared stage
 export const killXP=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
 let stageNumber=0;

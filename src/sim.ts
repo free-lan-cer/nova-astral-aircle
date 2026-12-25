@@ -626,7 +626,14 @@ export class GameModel {
       const zones=this.warningZones;
       zones.length=0;
       switch(this.stage.pattern){
-        case 'pulse':zones.push({x:boss.x,y:boss.y,r:155});break;
+        case 'pulse':{
+          zones.push({x:boss.x,y:boss.y,r:155});
+          if(this.stageIndex===0){
+            const angle=Math.atan2(y-boss.y,x-boss.x);
+            for(const offset of [-.62,.62])zones.push({x:boss.x+190*Math.cos(angle+offset),y:boss.y+190*Math.sin(angle+offset),r:62});
+          }
+          break;
+        }
         case 'roots':zones.push({x,y,r:82},{x:boss.x,y:boss.y,r:110});break;
         case 'line':{
           const aim=Math.atan2(y-boss.y,x-boss.x);
@@ -690,16 +697,17 @@ export class GameModel {
           }
           break;
       }
+      for(const zone of zones)zone.r*=.9;
       // Keep all warnings visible even during a large simultaneous kill.
       this.fx.length=Math.min(this.fx.length,90-zones.length);
       for(const z of zones)this.pushFX(z.x,z.y,z.r,0xff718d,this.bossPulse+dt,'warn');
       this.sounds.push('boss-warn');
     }
     if(this.bossPulse<=0){
-      this.bossPulse=Math.max(3.1,5.15-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
+      this.bossPulse=Math.max(2.8,4.85-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
       for(const z of this.warningZones){
         this.pushFX(z.x,z.y,z.r,0xff718d,.6,'burst',0,0,'boss');
-        if(sq(this.player.x-z.x,this.player.y-z.y)<z.r*z.r)this.hurt(Math.round(16+this.stageIndex*1.6));
+        if(sq(this.player.x-z.x,this.player.y-z.y)<z.r*z.r)this.hurt(Math.round(18+this.stageIndex*1.6));
       }
       this.warningZones=[];
       this.sounds.push('boss-blast');
@@ -752,7 +760,7 @@ export class GameModel {
       const isBoss=e.kind==='eclipse';
       const pursuit=isBoss?clamp((d-180)/320,0,1)*100:0;
       const slow=e.slow>0?(isBoss?.8:.52):1;
-      const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
+      const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*(this.stageIndex===0?1.18:1)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
         Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
       if((e.kind!=='eclipse'||this.bossPulse>BOSS_WARNING_SECONDS)&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;
