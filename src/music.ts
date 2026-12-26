@@ -1,7 +1,5 @@
 export const BGM={
- garden1:'audio/garden-1.mp3',garden2:'audio/garden-2.mp3',afterglow:'audio/afterglow.wav',
- woodland:'audio/bgm-woodland.mp3',frost:'audio/bgm-frost.mp3',embers:'audio/bgm-embers.mp3',
- tides:'audio/bgm-tides.mp3',clockwork:'audio/bgm-clockwork.mp3',boss:'audio/bgm-boss.mp3',
+ woodland:'audio/bgm-woodland.mp3',
  stage01:'audio/stage-01.mp3',stage02:'audio/stage-02.mp3',stage03:'audio/stage-03.mp3',stage04:'audio/stage-04.mp3',
  stage05:'audio/stage-05.mp3',stage06:'audio/stage-06.mp3',stage07:'audio/stage-07.mp3',stage08:'audio/stage-08.mp3',
  stage09:'audio/stage-09.mp3',stage10:'audio/stage-10.mp3',stage11:'audio/stage-11.mp3',stage12:'audio/stage-12.mp3',

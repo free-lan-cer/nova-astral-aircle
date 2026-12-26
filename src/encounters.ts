@@ -15,7 +15,7 @@ export function encounterPlan(stageCount:number,stageIndex:number,time:number){
  const ramp=clamp((time-15)/45,0,1),cycle=((time%32)+32)%32;
  const surge=time>=60&&cycle<8,breather=time>=60&&cycle>=26;
  const pulse=surge?1.17:breather?.82:1;
- const openingBoost=1+.9*(1-clamp((time-15)/45,0,1));
+ const openingBoost=1+1.1*(1-clamp((time-15)/45,0,1));
  const firstLockedBoss=stage===1&&time>=60?(difficulty==='easy'?.84:.78):1;
  const preBossRelief=stage===1&&time>=45&&time<60?1-.16*clamp((time-45)/15,0,1):1;
  const normalSpawn=difficulty==='normal'?([.94,.94,.92,.92,.94,.96,.98][stage]??1):1;
@@ -23,8 +23,8 @@ export function encounterPlan(stageCount:number,stageIndex:number,time:number){
  const normalRunner=difficulty==='normal'?([1,1,.6,.7,.8,.9][stage]??1):1;
  return {
   difficulty,surge,breather,
-  spawnScale:config.spawn*1.56*(1+campaign*.25+extension*.16)*(1+ramp*.55)*pulse*firstLockedBoss*preBossRelief*normalSpawn*openingBoost,
-  maxSpawnRate:config.maxRate*1.2*pulse,
+  spawnScale:config.spawn*1.794*(1+campaign*.25+extension*.16)*(1+ramp*.55)*pulse*firstLockedBoss*preBossRelief*normalSpawn*openingBoost,
+  maxSpawnRate:config.maxRate*1.38*pulse,
   packBonus:Math.max(0,Math.floor(campaign*1.3+ramp*1.5)+(difficulty==='hard'?1:0)),
   enemyLimit:Math.min(config.maxLimit,Math.floor((config.baseLimit+stage*15+ramp*config.extraLimit)*1.2)),
   speedScale:config.speed*(1+campaign*.42+extension*.08)*(1+ramp*.2)*normalSpeed,

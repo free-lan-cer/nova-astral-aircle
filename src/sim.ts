@@ -3,6 +3,7 @@ import { Ultimate, ultimateIds, ULTIMATES, ULTIMATE_BOSS_DAMAGE, type UltimateId
 import {noBonuses,type GlobalBonuses} from './talismans.ts';
 import {encounterPlan,type EncounterPlan} from './encounters.ts';
 import {EnemyGrid} from './enemy-grid.ts';
+import {bossSkill,bossZones,bossZoneHits,type BossZone} from './boss-skills.ts';
 import { PASSIVES,MAX_SPELLS,type PassiveId,STAGES,GROWTH,EVASION,STAGE_RECOVERY,BOSS_WARNING_SECONDS,ENEMIES,SPELLS,W,H,killXP,type Stage,type EnemyKind,type SpellId,type UpgradeId } from './data.ts';
 export interface Vec {x:number;y:number}
 export interface MovementInput extends Vec {facing?:number}
@@ -13,8 +14,9 @@ export interface Projectile extends Vec {
   spell:Shot;vx:number;vy:number;remaining:number;damage:number;target:number|null;
   returning:boolean;hit:Set<number>;
 }
-export type Cue=SpellId|'pickup'|'explosion'|'bomb'|'boss-warn'|'boss-blast'|'ult-slice'|'awaken'|'hit'|'collect'|'level'|'boss';
+export type Cue=SpellId|'pickup'|'explosion'|'bomb'|'boss-warn'|'boss-impact'|'ult-slice'|'awaken'|'hit'|'collect'|'level'|'boss';
 export interface FX extends Vec {
+  innerR?:number;
   spell?:SpellId|'awaken'|'blade'|'bomb'|'boss';
   r:number;color:number;life:number;maxLife:number;
   kind:'ring'|'burst'|'warn'|'beam'|'rift'|'spark'|'chain';angle:number;width:number;
@@ -595,7 +597,7 @@ export class GameModel {
     }
     return b.remaining>0;
   }
-  private warningZones:{x:number;y:number;r:number}[]=[];
+  private warningZones:BossZone[]=[];
   private separate(e:Enemy,dt:number){
     let x=0,y=0,count=0;
     // Membership was built just before movement. The extra search margin covers
@@ -622,95 +624,27 @@ export class GameModel {
     const before=this.bossPulse;
     this.bossPulse-=dt;
     if(before>BOSS_WARNING_SECONDS&&this.bossPulse<=BOSS_WARNING_SECONDS){
-      const {x,y}=this.player;
       const zones=this.warningZones;
       zones.length=0;
-      switch(this.stage.pattern){
-        case 'pulse':{
-          zones.push({x:boss.x,y:boss.y,r:155});
-          if(this.stageIndex===0){
-            const angle=Math.atan2(y-boss.y,x-boss.x);
-            for(const offset of [-.62,.62])zones.push({x:boss.x+190*Math.cos(angle+offset),y:boss.y+190*Math.sin(angle+offset),r:62});
-          }
-          break;
-        }
-        case 'roots':zones.push({x,y,r:82},{x:boss.x,y:boss.y,r:110});break;
-        case 'line':{
-          const aim=Math.atan2(y-boss.y,x-boss.x);
-          for(let i=-2;i<=2;i++)zones.push({x:x+i*118*Math.cos(aim),y:y+i*118*Math.sin(aim),r:76});
-          break;
-        }
-        case 'cross':
-          zones.push({x,y,r:82});
-          for(const d of [-160,160])zones.push({x:x+d,y,r:81},{x,y:y+d,r:81});
-          break;
-        case 'eclipse':
-          zones.push({x,y,r:96},{x:boss.x,y:boss.y,r:145});
-          for(let i=0;i<6;i++){
-            const angle=i*Math.PI/3+this.stageTime*.4;
-            zones.push({x:x+190*Math.cos(angle),y:y+190*Math.sin(angle),r:67});
-          }
-          break;
-        case 'tide':
-          for(let i=-3;i<=3;i++)zones.push({x:x+i*113,y:y+74*Math.sin(i*1.25),r:82});
-          break;
-        case 'clock':{
-          const aim=this.stageTime*.9;
-          zones.push({x,y,r:92});
-          for(const angle of [aim,aim+Math.PI*.65]){
-            for(let i=1;i<=4;i++)zones.push({x:x+i*108*Math.cos(angle),y:y+i*108*Math.sin(angle),r:70});
-          }
-          break;
-        }
-        case 'thorns':
-          zones.push({x,y,r:95});
-          for(const d of [-202,-101,101,202])zones.push({x:x+d,y:y+d,r:80},{x:x+d,y:y-d,r:80});
-          break;
-        case 'storm':
-          for(let i=-2;i<=2;i++)zones.push({x:x+i*136,y:y+i*45,r:78},{x:x+i*136+62,y:y+i*45-180,r:78});
-          zones.push({x:boss.x,y:boss.y,r:130});
-          break;
-        case 'fault':{
-          const angle=this.stageTime*.23;
-          const arms=this.stageIndex-12;
-          zones.push({x,y,r:76});
-          for(let j=0;j<arms;j++){
-            const a=angle+j*2*Math.PI/arms;
-            for(const d of [115,225])zones.push({x:x+d*Math.cos(a),y:y+d*Math.sin(a),r:59});
-          }
-          break;
-        }
-        case 'spiral':{
-          const arms=2+(this.stageIndex-10)%3;
-          zones.push({x,y,r:74});
-          for(let j=0;j<arms;j++)for(let i=1;i<=4;i++){
-            const angle=this.stageTime*.46+j*Math.PI*2/arms+i*(this.stageIndex%2?.32:-.45);
-            zones.push({x:x+i*80*Math.cos(angle),y:y+i*80*Math.sin(angle),r:54+i*3});
-          }
-          break;
-        }
-        case 'nova':
-          zones.push({x,y,r:100});
-          for(let i=0;i<12;i++){
-            const angle=i*Math.PI/6+this.stageTime*.5,d=i%2?270:157;
-            zones.push({x:x+d*Math.cos(angle),y:y+d*Math.sin(angle),r:i%2?82:64});
-          }
-          break;
-      }
-      for(const zone of zones)zone.r*=.9;
+      zones.push(...bossZones(this.stageIndex,boss,this.player,this.stage.width,this.stage.height));
       // Keep all warnings visible even during a large simultaneous kill.
       this.fx.length=Math.min(this.fx.length,90-zones.length);
-      for(const z of zones)this.pushFX(z.x,z.y,z.r,0xff718d,this.bossPulse+dt,'warn');
+      for(const z of zones){
+        this.pushFX(z.x,z.y,z.r,bossSkill(this.stageIndex).color,this.bossPulse+dt,'warn');
+        this.fx.at(-1)!.innerR=z.innerR;
+      }
       this.sounds.push('boss-warn');
     }
     if(this.bossPulse<=0){
       this.bossPulse=Math.max(2.8,4.85-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
+      this.fx.length=Math.min(this.fx.length,90-this.warningZones.length);
       for(const z of this.warningZones){
-        this.pushFX(z.x,z.y,z.r,0xff718d,.6,'burst',0,0,'boss');
-        if(sq(this.player.x-z.x,this.player.y-z.y)<z.r*z.r)this.hurt(Math.round(18+this.stageIndex*1.6));
+        this.pushFX(z.x,z.y,z.r,bossSkill(this.stageIndex).color,.55,'burst',0,0,'boss');
+        this.fx.at(-1)!.innerR=z.innerR;
+        if(bossZoneHits(z,this.player))this.hurt(Math.round(18+this.stageIndex*1.6));
       }
       this.warningZones=[];
-      this.sounds.push('boss-blast');
+      this.sounds.push('boss-impact');
     }
   }
   step(dt:number,input:MovementInput){

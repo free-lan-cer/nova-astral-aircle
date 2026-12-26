@@ -11,7 +11,7 @@ import { home,emblem } from './menu.ts';
 import { ULTIMATES,starterIds,ultimateArt,type UltimateId } from './ultimates.ts';
 import { drawUltimate, trails } from './effects.ts';
 import Phaser from 'phaser';
-import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,NORMAL_STAGES,HARD_STAGES,GROWTH,EVASION,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
+import { asset,ASSET_KEYS,LYRA_SHEET,LYRA_RUN,STAGES,NORMAL_STAGES,HARD_STAGES,GROWTH,EVASION,BOSS_WARNING_SECONDS,SPELLS,MAX_SPELLS,PASSIVES,W,H,type UpgradeId,type SpellId,type PassiveId } from './data.ts';
 import { GameModel,type Enemy,type Cue,type FX } from './sim.ts';
 import {TALISMANS,PROFILE_KEY,readProfile,profileBonuses,growTalisman,awardClearTP,type Difficulty,type TalismanId} from './talismans.ts';
 import {treeMarkup,detailMarkup,bonusMarkup,branchMarkup} from './talisman-view.ts';
@@ -53,7 +53,7 @@ root.innerHTML=`${home}
     <div id="game"></div>
     <div id="buffs"></div>
     <div id="display-status" role="status" hidden></div>
-    <button id="evade" class="evade-button" aria-label="별걸음" aria-keyshortcuts="Space" title="별걸음 · Space · 바라보는 방향으로 순간 이동 · 재사용 6초" disabled>
+    <button id="evade" class="evade-button" aria-label="별걸음" aria-keyshortcuts="Space" title="별걸음 · Space · 바라보는 방향으로 순간 이동 · 재사용 ${EVASION.cooldown}초" disabled>
       <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M4 21h19M1 32h16M7 43h16" fill="none" stroke="#79dce9" stroke-width="3" stroke-linecap="round"/><path d="m42 5 5 18 14 9-14 9-5 18-6-18-15-9 15-9Z" fill="#b8f8ff"/><path d="m42 18 3 10 7 4-7 4-3 10-3-10-7-4 7-4Z" fill="#fff4cf"/></svg>
       <kbd class="combat-key">Space</kbd>
     </button>
@@ -277,21 +277,21 @@ const keyboardMovement=new KeyboardMovement();
 const pressed=(...s:string[])=>s.some(k=>keys.has(k));
 const volumes:Record<Cue,number>={
   pickup:.24,garden:.16,chain:.3,butterfly:.21,thunder:.32,'ult-slice':.23,star:.12,frost:.27,orbit:.18,flare:.29,gravity:.29,prism:.21,sunwheel:.24,awaken:.43,
-  collect:.13,level:.28,hit:.28,boss:.42,explosion:.42,bomb:.46,'boss-warn':.35,'boss-blast':.48
+  collect:.13,level:.28,hit:.28,boss:.42,explosion:.42,bomb:.46,'boss-warn':.35,'boss-impact':.48
 };
 const samples:Partial<Record<Cue,string>>={pickup:'collect'};
 const lastPlayed=new Map<Cue,number>();
 function sound(name:Cue){
   const biome=model?.stageIndex??0;
   const bossCue=[1,7,12,17].includes(biome)?'boss-forest':[2,6,11,13,16,18].includes(biome)?'boss-crystal':'boss';
-  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):name==='boss'?bossCue:samples[name]??name;
+  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):name==='boss'?bossCue:name==='boss-impact'?'boss-skill-'+(biome+1):samples[name]??name;
   if(!gain.sfx||!scene?.cache.audio.exists(key))return;
   const interval=name==='orbit'?310:name==='collect'?140:name==='explosion'?180:70;
   const now=scene.time.now;
   if(now-(lastPlayed.get(name)??-Infinity)<interval)return;
   lastPlayed.set(name,now);
   const evolved=name in SPELLS&&model?.evolved.has(name as SpellId);
-  const bossPitch=name==='boss-blast'||name==='boss-warn'?1-(model?.stageIndex??0)*.012:1;
+  const bossPitch=name==='boss-warn'?1-(model?.stageIndex??0)*.012:1;
   scene.sound.play(key,{volume:volumes[name],rate:evolved?1.08:name==='pickup'?1.45:bossPitch});
 }
 // Start streaming on the first play gesture.
@@ -592,8 +592,12 @@ class AstralScene extends Phaser.Scene {
     for(const id of [...starterIds,'seal','slash','shatter']){
       this.load.image('ult-'+id,asset('effects/ult-'+id+'.webp'));
     }
-    const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&!(k in samples)),...starterIds.map(id=>'ult-'+id),'boss-forest','boss-crystal'];
+    const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&k!=='boss-impact'&&!(k in samples)),...starterIds.map(id=>'ult-'+id),'boss-forest','boss-crystal'];
     for(const name of cues)this.load.audio(name,asset('audio/'+name+'.wav'));
+    for(let stage=1;stage<=20;stage++){
+      this.load.audio('boss-skill-'+stage,asset('audio/boss/s'+stage+'.wav'));
+      this.load.image('boss-skill-'+stage,asset('enemies/boss/s'+stage+'.png'));
+    }
   }
   create(){
     const shadow=this.make.graphics({x:0,y:0});
@@ -606,6 +610,8 @@ class AstralScene extends Phaser.Scene {
     this.warnings=this.add.graphics().setDepth(5);
     this.hero=this.add.image(W/2,H/2,'lyra',2).setDepth(4).setScale(80/LYRA_SHEET.frameSize);
     this.sound.setVolume(gain.sfx);
+    this.bossImpactMask=this.add.graphics().setVisible(false);
+    this.bossGeometryMask=this.bossImpactMask.createGeometryMask();
     new ResizeObserver(()=>this.resizeView()).observe(el('game'));
     this.resizeView();
     scene=this;this.hero.setVisible(false);
@@ -714,17 +720,30 @@ class AstralScene extends Phaser.Scene {
   private flashes=new Map<FX,Phaser.GameObjects.Image>();
   private flashPool:Phaser.GameObjects.Image[]=[];
   private warnings!:Phaser.GameObjects.Graphics;
+  private bossImpactMask!:Phaser.GameObjects.Graphics;
+  private bossGeometryMask!:Phaser.Display.Masks.GeometryMask;
   private drawImpacts(m:GameModel){
     // Warnings must remain visible over sprites and player effects.
     this.warnings.clear();
     const visibleEffects=new Set(m.fx.filter(f=>this.view.effect(f)));
+    this.bossImpactMask.clear();
+    for(const f of visibleEffects)if(f.spell==='boss'){
+      const inner=f.innerR??0;
+      if(inner>0)this.bossImpactMask.lineStyle(f.r-inner,0xffffff,1).strokeCircle(f.x,f.y,(f.r+inner)/2);
+      else this.bossImpactMask.fillStyle(0xffffff,1).fillCircle(f.x,f.y,f.r);
+    }
     for(const [f,image] of this.flashes){
       if(!visibleEffects.has(f)){image.setVisible(false);this.flashPool.push(image);this.flashes.delete(f)}
     }
     for(const f of visibleEffects){
       const a=f.life/f.maxLife,t=1-a;
       if(f.kind==='warn'){
-        this.warnings.fillStyle(0xef3059,.12+.12*t).fillCircle(f.x,f.y,f.r)
+        const inner=f.innerR??0;
+        if(inner>0){
+          this.warnings.lineStyle(f.r-inner,0xef3059,.12+.12*t).strokeCircle(f.x,f.y,(f.r+inner)/2)
+            .lineStyle(3,f.color,1).strokeCircle(f.x,f.y,f.r).strokeCircle(f.x,f.y,inner)
+            .lineStyle(2,0xffebcb,.9).strokeCircle(f.x,f.y,inner+(f.r-inner)*t);
+        }else this.warnings.fillStyle(0xef3059,.12+.12*t).fillCircle(f.x,f.y,f.r)
           .lineStyle(6,0x531733,.8).strokeCircle(f.x,f.y,f.r)
           .lineStyle(3,f.color,1).strokeCircle(f.x,f.y,f.r)
           .lineStyle(2,0xffebcb,.9).strokeCircle(f.x,f.y,f.r*t);
@@ -739,17 +758,27 @@ class AstralScene extends Phaser.Scene {
       const g=this.dynamic,r=f.r,c=f.color;
       let flash=this.flashes.get(f);
       if(!flash){
-        const texture=f.spell==='thunder'?'ult-storm':f.spell==='flare'||f.spell==='bomb'?'ult-meteor':f.spell==='boss'?'ult-seal':f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact';
+        const texture=f.spell==='thunder'?'ult-storm':f.spell==='flare'||f.spell==='bomb'?'ult-meteor':f.spell==='boss'?'boss-skill-'+(m.stageIndex+1):f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact';
         flash=this.flashPool.pop()??this.add.image(0,0,'impact').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
         flash.setTexture(texture).setPosition(f.x,f.y).setVisible(true);
         this.flashes.set(f,flash);
       }
       const size=r*(1.45+t*.9);
+      if(f.spell==='boss'){
+        // Preserve the authored colors and align the artwork with the hit circle.
+        flash.setMask(this.bossGeometryMask).clearTint().setBlendMode(Phaser.BlendModes.NORMAL).setRotation(0)
+          .setDisplaySize(r*2,r*2).setAlpha(Math.min(1,a*3));
+        const inner=f.innerR??0;
+        if(inner>0)g.lineStyle(2,c,a).strokeCircle(f.x,f.y,inner);
+        g.lineStyle(3,c,a).strokeCircle(f.x,f.y,r);
+        continue;
+      }
+      flash.clearMask().setBlendMode(Phaser.BlendModes.ADD);
       flash.setTint(c).setRotation(f.angle+t*.45).setDisplaySize(size,size).setAlpha(a*(f.spell==='awaken'?.4:.9));
       g.save().translateCanvas(f.x,f.y).rotateCanvas(f.angle);
-      if(f.spell==='thunder'||f.spell==='boss'||f.spell==='bomb'||(f.spell==='flare'&&f.kind==='burst')){
-        const thunder=f.spell==='thunder',boss=f.spell==='boss';
-        const color=thunder?0xaedaff:boss?m.stage.tint===0xffffff?0xff7199:m.stage.tint:0xffa54a;
+      if(f.spell==='thunder'||f.spell==='bomb'||(f.spell==='flare'&&f.kind==='burst')){
+        const thunder=f.spell==='thunder';
+        const color=thunder?0xaedaff:0xffa54a;
         g.fillStyle(color,.18*a).fillCircle(0,0,r);
         g.lineStyle(12,color,.42*a).strokeCircle(0,0,r*(.3+.7*t));
         g.lineStyle(3,0xfff5dc,.9*a).strokeCircle(0,0,r*(.3+.7*t));
@@ -919,6 +948,7 @@ class AstralScene extends Phaser.Scene {
     if(m.evadeInvulnerability>0)g.lineStyle(2,0xb8f8ff,.9).strokeEllipse(p.x,p.y,67,83);
   }
   get enemyFrames(){return Array.from(this.views.values(),v=>Number(v.frame.name))}
+  get bossEffectTextures(){return Array.from(this.flashes.entries()).filter(([f,v])=>f.spell==='boss'&&v.visible).map(([,v])=>v.texture.key)}
   get enemySkins(){return Array.from(this.views.values(),v=>v.texture.key)}
   get renderedEnemies(){let count=0;for(const v of this.views.values())if(v.visible)count++;return count}
   get displayedPose(){
@@ -927,9 +957,8 @@ class AstralScene extends Phaser.Scene {
   private renderEnemy(e:Enemy,m:GameModel){
     const boss=e.kind==='eclipse',spider=e.kind==='construct';
     const size=boss?142:spider?69:56;
-    const phase=e.stride/(boss?76:spider?41:37)+e.id*.37;
-    const step=e.moving?Math.floor(phase*4)%4:0;
-    const frame=Math.min(19,m.stageIndex)*4+step,texture=boss?'stage-bosses':'stage-mobs';
+    const texture=boss?'stage-bosses':'stage-mobs';
+    let phase=e.id*.37;
     let v=this.views.get(e.id);
     if(!this.view.contains(e.x,e.y,size)){
       v?.setVisible(false);this.shadows.get(e.id)?.setVisible(false);return;
@@ -944,16 +973,24 @@ class AstralScene extends Phaser.Scene {
     if(!v){
       const pooled=this.enemyPool.pop();
       v=pooled?.sprite??this.add.image(0,0,texture).setDepth(3);
-      v.setTexture(texture,frame).setDisplaySize(size,size);
+      v.setTexture(texture,Math.min(19,m.stageIndex)*4).setDisplaySize(size,size);
+      v.setData({walkPhase:phase,walkTime:m.time,walkStride:e.stride});
       this.shadows.set(e.id,pooled?.shadow??this.add.image(0,0,'enemy-shadow').setDepth(1.5).setAlpha(.48));
       this.views.set(e.id,v);
     }
+    const elapsed=Math.max(0,Math.min(.12,m.time-(v.getData('walkTime') as number)));
+    const distance=Math.max(0,e.stride-(v.getData('walkStride') as number));
+    // Cap cadence: fast late-game enemies must still show individual footfalls.
+    phase=(v.getData('walkPhase') as number)+(e.moving?elapsed*Math.min(boss?1.8:2.5,Math.max(1.25,distance/Math.max(.001,elapsed)/(boss?115:75))):0);
+    v.setData({walkPhase:phase%1,walkTime:m.time,walkStride:e.stride});
+    const step=e.moving?Math.floor((phase%1)*4):0;
+    const frame=Math.min(19,m.stageIndex)*4+step;
     if(v.texture.key!==texture)v.setTexture(texture,frame);
     else if(Number(v.frame.name)!==frame)v.setFrame(frame);
     v.setDepth(boss?3.2:e.kind==='runner'?3.1:3);
     const sway=e.moving?Math.sin(phase*Math.PI*2):0;
     const lift=e.moving?Math.abs(sway):0;
-    const roll=sway*(boss?.035:.08);
+    const roll=sway*(boss?.035:.065);
     const ground=e.y+size*.37;
     this.shadows.get(e.id)!.setVisible(true).setPosition(e.x,ground).setDisplaySize(size*(.74-.15*lift),size*(.22-.025*lift));
     v.setVisible(true).setPosition(e.x+sway*size*.025,e.y-size*(.05+lift*.085)).setFlipX(e.left)
@@ -1027,12 +1064,23 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
       ultimate:model.activeUltimate?.id,ultimates:model.activeUltimates.map(u=>u.id),cooldown:model.awakenCooldown,ultimateCooldowns:{...model.ultimateCooldowns},bossDefeated:model.bossDefeated,viewport:[model.viewWidth,model.viewHeight],
       items:model.field.items,buffs:model.field.buffs,gardens:model.gardens.length,
       enemyFrames:scene?.enemyFrames,
+      bossEffectTextures:scene?.bossEffectTextures,
       enemySkins:scene?.enemySkins,
       renderedEnemies:scene?.renderedEnemies,
       pose:scene?.displayedPose,shots:model.bullets.map(({spell,vx,vy})=>({spell,vx,vy}))
     }:null,
     dropFixture:()=>{if(model)model.field.drop({x:model.player.x,y:model.player.y-120},(()=>{let i=0;return ()=>i++===0?0:.34})())},
     clearItems:()=>{if(model)model.field.items=[]},
+    bossSkillFixture:(stage:number)=>{
+      if(!model)return;
+      model.stageIndex=Math.max(0,Math.min(model.stages.length-1,stage));model.stageTime=model.stage.bossAt;
+      model.phase='playing';model.options=[];model.spells={};model.activeUltimates=[];model.bullets=[];model.enemies=[];model.fx=[];
+      model.player.x=model.stage.width/2;model.player.y=model.stage.height/2;model.player.hitCooldown=9999;
+      model.spawnTimer=9999;model.bossSpawned=true;model.bossDefeated=false;model.bossPulse=BOSS_WARNING_SECONDS+.02;
+      model.spawn('eclipse',{x:model.player.x-280,y:model.player.y});
+      model.spawn('construct',{x:model.player.x+320,y:model.player.y+70});
+      scene?.resetVisuals();paintUI(true);scene?.game.loop.wake();
+    },
     grantXP:(n:number)=>{model?.grantXP(n);paintUI(true)},
     setTime:(n:number)=>{
       if(!model||model.phase!=='playing')return;
