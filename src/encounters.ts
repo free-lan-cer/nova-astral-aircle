@@ -1,9 +1,9 @@
 export type EncounterDifficulty='easy'|'normal'|'hard';
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const settings={
- easy:{spawn:1.2,maxRate:28,speed:.97,baseLimit:132,maxLimit:408,extraLimit:34,runner:0,wispSpeed:168,constructSpeed:127,runnerSpeed:238},
- normal:{spawn:1.3,maxRate:37,speed:1,baseLimit:150,maxLimit:480,extraLimit:52,runner:.022,wispSpeed:183,constructSpeed:142,runnerSpeed:259},
- hard:{spawn:1.47,maxRate:46,speed:1.01,baseLimit:168,maxLimit:546,extraLimit:68,runner:.045,wispSpeed:189,constructSpeed:148,runnerSpeed:261}
+ easy:{spawn:1.2,maxRate:28,speed:.97,baseLimit:132,maxLimit:408,extraLimit:34,runner:0,wispSpeed:163,constructSpeed:124,runnerSpeed:231},
+ normal:{spawn:1.3,maxRate:37,speed:1,baseLimit:150,maxLimit:480,extraLimit:52,runner:.022,wispSpeed:177,constructSpeed:138,runnerSpeed:251},
+ hard:{spawn:1.47,maxRate:46,speed:1.01,baseLimit:168,maxLimit:546,extraLimit:68,runner:.045,wispSpeed:183,constructSpeed:144,runnerSpeed:254}
 } as const;
 
 // All pressure changes use combat time, so pause, level-up and tab changes cannot
@@ -27,7 +27,7 @@ export function encounterPlan(stageCount:number,stageIndex:number,time:number){
   maxSpawnRate:config.maxRate*1.38*pulse,
   packBonus:Math.max(0,Math.floor(campaign*1.3+ramp*1.5)+(difficulty==='hard'?1:0)),
   enemyLimit:Math.min(config.maxLimit,Math.floor((config.baseLimit+stage*15+ramp*config.extraLimit)*1.2)),
-  speedScale:config.speed*(1+campaign*.42+extension*.08)*(1+ramp*.2)*normalSpeed*1.06,
+  speedScale:config.speed*(1+campaign*.42+extension*.08)*(1+ramp*.2)*normalSpeed*1.03,
   speedCaps:{wisp:config.wispSpeed,construct:config.constructSpeed,runner:config.runnerSpeed},
   runnerChance:stage<2?0:Math.min(.22,.025+campaign*.11+extension*.04+config.runner+(surge?.03:0))*normalRunner,
   wispHealth:1-campaign*.12,
