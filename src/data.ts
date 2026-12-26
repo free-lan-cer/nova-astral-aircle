@@ -159,7 +159,7 @@ export const HARD_STAGES:readonly [Stage,...Stage[]]=[
  }))
 ];
 export const GROWTH={first:24,increment:38,curve:.52,minGap:6};
-export const EVASION={name:'별걸음',distance:220,cooldown:4.5,invulnerability:.38} as const;
+export const EVASION={name:'별걸음',distance:220,cooldown:4,invulnerability:.38} as const;
 export const MAX_SPELLS=5;
 export const SPELLS={
  star:{name:'별빛 화살',unlockedAt:1,element:'빛',description:'마지막으로 바라본 방향으로 직선 화살을 계속 발사합니다.',color:0x80edfa,cooldown:.65,damage:28,max:1,range:490,speed:680,width:8},

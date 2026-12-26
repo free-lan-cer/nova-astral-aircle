@@ -694,7 +694,7 @@ export class GameModel {
       const isBoss=e.kind==='eclipse';
       const pursuit=isBoss?clamp((d-180)/320,0,1)*100:0;
       const slow=e.slow>0?(isBoss?.8:.52):1;
-      const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*(this.stageIndex===0?1.18:1)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
+      const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*1.2*(this.stageIndex===0?1.18:1)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
         Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
       if((e.kind!=='eclipse'||this.bossPulse>BOSS_WARNING_SECONDS)&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;

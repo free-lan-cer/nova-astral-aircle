@@ -280,11 +280,12 @@ const volumes:Record<Cue,number>={
   collect:.13,level:.28,hit:.28,boss:.42,explosion:.42,bomb:.46,'boss-warn':.35,'boss-impact':.48
 };
 const samples:Partial<Record<Cue,string>>={pickup:'collect'};
+const bossSkillAudioKey=(stageIndex:number)=>`boss-skill-${Math.max(1,Math.min(20,stageIndex+1))}`;
 const lastPlayed=new Map<Cue,number>();
 function sound(name:Cue){
   const biome=model?.stageIndex??0;
   const bossCue=[1,7,12,17].includes(biome)?'boss-forest':[2,6,11,13,16,18].includes(biome)?'boss-crystal':'boss';
-  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):name==='boss'?bossCue:name==='boss-impact'?'boss-skill-'+(biome+1):samples[name]??name;
+  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):name==='boss'?bossCue:name==='boss-warn'?bossSkillAudioKey(biome):name==='boss-impact'?'explosion':samples[name]??name;
   if(!gain.sfx||!scene?.cache.audio.exists(key))return;
   const interval=name==='orbit'?310:name==='collect'?140:name==='explosion'?180:70;
   const now=scene.time.now;
@@ -595,7 +596,7 @@ class AstralScene extends Phaser.Scene {
     const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&k!=='boss-impact'&&!(k in samples)),...starterIds.map(id=>'ult-'+id),'boss-forest','boss-crystal'];
     for(const name of cues)this.load.audio(name,asset('audio/'+name+'.wav'));
     for(let stage=1;stage<=20;stage++){
-      this.load.audio('boss-skill-'+stage,asset('audio/boss/s'+stage+'.wav'));
+      this.load.audio(bossSkillAudioKey(stage-1),asset('audio/boss/s'+stage+'.wav'));
       this.load.image('boss-skill-'+stage,asset('enemies/boss/s'+stage+'.png'));
     }
   }
