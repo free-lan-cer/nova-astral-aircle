@@ -285,7 +285,7 @@ const lastPlayed=new Map<Cue,number>();
 function sound(name:Cue){
   const biome=model?.stageIndex??0;
   const bossCue=[1,7,12,17].includes(biome)?'boss-forest':[2,6,11,13,16,18].includes(biome)?'boss-crystal':'boss';
-  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):name==='boss'?bossCue:name==='boss-warn'?bossSkillAudioKey(biome):name==='boss-impact'?'explosion':samples[name]??name;
+  const key=name==='awaken'?'ult-'+(model?.ultimateId==='dawn'?'sun':ultimateArt(model!.ultimateId)):name==='boss'?bossCue:name==='boss-impact'?bossSkillAudioKey(biome):name==='boss-warn'?'boss-warn':samples[name]??name;
   if(!gain.sfx||!scene?.cache.audio.exists(key))return;
   const interval=name==='orbit'?310:name==='collect'?140:name==='explosion'?180:70;
   const now=scene.time.now;

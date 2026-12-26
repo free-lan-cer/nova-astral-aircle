@@ -633,7 +633,6 @@ export class GameModel {
         this.pushFX(z.x,z.y,z.r,bossSkill(this.stageIndex).color,this.bossPulse+dt,'warn');
         this.fx.at(-1)!.innerR=z.innerR;
       }
-      this.sounds.push('boss-warn');
     }
     if(this.bossPulse<=0){
       this.bossPulse=Math.max(2.8,4.85-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
