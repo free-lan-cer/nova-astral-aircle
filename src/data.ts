@@ -158,7 +158,7 @@ export const HARD_STAGES:readonly [Stage,...Stage[]]=[
    waves:hardStage(NORMAL_STAGES[14]).waves.map(w=>({...w,count:w.count+2,interval:w.interval/(1+i*.025)}))
  }))
 ];
-export const GROWTH={first:24,increment:38,curve:.52,minGap:6};
+export const GROWTH={first:24,increment:38,curve:.52};
 export const EVASION={name:'별걸음',distance:220,cooldown:3.7,invulnerability:.38} as const;
 export const MAX_SPELLS=5;
 export const SPELLS={

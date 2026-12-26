@@ -84,7 +84,6 @@ export class GameModel {
   options:UpgradeId[]=[]; notices:string[]=[]; sounds:Cue[]=[];
   bossSpawned=false; bossDefeated=false; bossPulse=4;
   spawnTimer=.2; private nextId=1; private rngState:number;
-  private nextChoiceAt=0;
   private spellTimers:Partial<Record<SpellId,number>>={};
   private enemyGrid=new EnemyGrid();
   readonly bonuses:GlobalBonuses;
@@ -272,7 +271,7 @@ export class GameModel {
   grantXP(n:number){
     if(this.phase==='won'||this.phase==='lost'||!Number.isFinite(n)||n<=0)return;
     this.xp+=n;
-    if(this.phase==='playing'&&this.time>=this.nextChoiceAt&&this.xp>=this.xpNeed)this.offer();
+    if(this.phase==='playing'&&this.xp>=this.xpNeed)this.offer();
   }
   choose(id:UpgradeId){
     if(this.phase!=='upgrade'||!this.options.includes(id)||!this.eligible(id))return false;
@@ -295,7 +294,6 @@ export class GameModel {
     }
     this.options=[];this.phase='playing';
     this.player.hitCooldown=Math.max(this.player.hitCooldown,.75);
-    this.nextChoiceAt=this.time+GROWTH.minGap;
     return true;
   }
   private collectItems(){
@@ -732,6 +730,6 @@ export class GameModel {
     this.fx=this.fx.filter(f=>(f.life-=dt)>0);
     if(p.hp<=0){p.hp=0;this.phase='lost';return}
     if(this.stageTime>=this.stage.duration){this.finishStage();return}
-    if(this.time>=this.nextChoiceAt&&this.xp>=this.xpNeed)this.offer();
+    if(this.xp>=this.xpNeed)this.offer();
   }
 }
