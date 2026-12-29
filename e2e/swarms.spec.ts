@@ -10,7 +10,7 @@ test('late hard swarms keep combat running and show seven real stars plus Lv on 
   localStorage.setItem('nova-bgm','0');localStorage.setItem('nova-sfx','0');
  });
  await page.goto('/?harness=1');await page.locator('[data-mode=hard]').tap();await page.locator('#start').tap();
- await page.evaluate(()=>(window as any).__NOVA_HARNESS__.swarmFixture(19,480));
+ await page.evaluate(()=>(window as any).__NOVA_HARNESS__.swarmFixture(19,546));
  const snapshot=()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot());
  const cap=(await snapshot()).enemyLimit;
  await expect.poll(async()=>(await snapshot()).enemies).toBe(cap);

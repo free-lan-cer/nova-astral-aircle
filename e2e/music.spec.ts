@@ -4,7 +4,7 @@ async function advance(page:Page){
  await page.evaluate(()=>{
   const h=(window as any).__NOVA_HARNESS__;
   const settle=()=>{for(let i=0;i<4&&h.snapshot().phase==='upgrade';i++)h.choose(h.snapshot().options[0])};
-  settle();h.setTime(120);settle();h.defeatBoss();settle();h.advanceStage();settle();
+  settle();h.setTime(60);settle();h.defeatBoss();settle();h.advanceStage();settle();
  });
 }
 
@@ -22,7 +22,7 @@ test('new tracks stream on demand, follow biomes and bosses, and preserve pause 
  await advance(page);
  await expect(music).toHaveAttribute('src',/stage-02\.mp3/);
  await expect.poll(()=>music.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0);
- await page.evaluate(()=>(window as any).__NOVA_HARNESS__.setTime(120));
+ await page.evaluate(()=>(window as any).__NOVA_HARNESS__.setTime(60));
  await expect(music).toHaveAttribute('src',/stage-02\.mp3/);
  await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().boss)).toBe(true);
  await music.evaluate((audio:HTMLAudioElement)=>audio.onended?.(new Event('ended')));

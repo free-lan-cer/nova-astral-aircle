@@ -1,3 +1,4 @@
+import {Barrage} from './barrage.ts';
 import { Field, ITEMS, bombRadius } from './field.ts';
 import { Ultimate, ultimateIds, ULTIMATES, ULTIMATE_BOSS_DAMAGE, type UltimateId } from './ultimates.ts';
 import {noBonuses,type GlobalBonuses} from './talismans.ts';
@@ -82,6 +83,7 @@ export class GameModel {
   field:Field;
   gardens:Garden[]=[];
   options:UpgradeId[]=[]; notices:string[]=[]; sounds:Cue[]=[];
+  barrage=new Barrage();
   bossSpawned=false; bossDefeated=false; bossPulse=4;
   spawnTimer=.2; private nextId=1; private rngState:number;
   private spellTimers:Partial<Record<SpellId,number>>={};
@@ -144,7 +146,7 @@ export class GameModel {
     this.centerPlayer();
     this.player.hitCooldown=0;
     this.evadeCooldown=this.evadeInvulnerability=0;
-    this.warningZones=[];this.activeUltimates=[];
+    this.warningZones=[];this.activeUltimates=[];this.barrage=new Barrage();
     const recovered=Math.round((this.player.maxHp-this.player.hp)*STAGE_RECOVERY);
     this.heal(recovered);
     this.enemies=[];this.bullets=[];this.fx=[];
@@ -220,7 +222,9 @@ export class GameModel {
       &&this.enemies.length<plan.enemyLimit*.32
       &&this.enemies.filter(e=>e.hp>0&&sq(e.x-this.player.x,e.y-this.player.y)<=620**2).length<12+this.stageIndex;
     const count=wave.count+plan.packBonus+(sparse?(this.mobileAssist?2:3):0);
-    const rate=Math.min(plan.maxSpawnRate,wave.count/wave.interval*plan.spawnScale*(sparse?1.12:1));
+    // Raise throughput after the opening, but leave space for boss dodges and breathers.
+    const sweepBonus=!this.boss&&!plan.breather?1+.08*clamp((this.stageTime-5)/10,0,1):1;
+    const rate=sweepBonus*Math.min(plan.maxSpawnRate,wave.count/wave.interval*plan.spawnScale*(sparse?1.12:1));
     this.spawnTimer+=count/rate;
     const opening=this.stageTime<=25&&this.enemies.length<12;
     const anchor=this.spawnPoint(sparse||opening),camera=this.camera;
@@ -642,6 +646,7 @@ export class GameModel {
         if(bossZoneHits(z,this.player))this.hurt(Math.round(18+this.stageIndex*1.6));
       }
       this.warningZones=[];
+      this.barrage.afterBlast();
       this.sounds.push('boss-impact');
     }
   }
@@ -694,7 +699,7 @@ export class GameModel {
       const slow=e.slow>0?(isBoss?.8:.52):1;
       const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*1.23*(this.stageIndex===0?1.18:1)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
         Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
-      if((e.kind!=='eclipse'||this.bossPulse>BOSS_WARNING_SECONDS)&&d>ENEMIES[e.kind].radius*.7){
+      if((!isBoss||(!this.barrage.charge&&this.bossPulse>BOSS_WARNING_SECONDS))&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;
         e.x+=dx/d*advance;e.y+=dy/d*advance;
         e.stride+=advance;e.moving=advance>0;
@@ -704,7 +709,11 @@ export class GameModel {
       if(d<ENEMIES[e.kind].radius+16)this.hurt(ENEMIES[e.kind].damage);
     }
     const boss=this.boss;
-    if(boss&&boss.hp>0)this.bossAttack(boss,dt);
+    if(boss&&boss.hp>0){
+      if(this.barrage.move(dt,{x:prevX,y:prevY},p))this.hurt(7+Math.floor(this.stageIndex/4));
+      this.barrage.prepare(dt,boss,p,this.stageIndex,this.stages.length===20,this.mobileAssist,this.bossPulse);
+      this.bossAttack(boss,dt);
+    }
     let obtained=0,ordinaryKills=0;
     for(const e of this.enemies)if(e.hp<=0){
       if(e.kind!=='eclipse'){
@@ -712,7 +721,7 @@ export class GameModel {
         this.field.drop(e,()=>this.random(),this.stageIndex,plan.dropDivisor);
       }
       this.kills++;
-      if(e.kind==='eclipse'){this.bossKills++;this.bossDefeated=true;this.bossSpawned=true;this.fx=this.fx.filter(f=>f.kind!=='warn');this.notice(this.stage.bossName+' 격파! · 추가 파밍 가능')}
+      if(e.kind==='eclipse'){this.barrage=new Barrage();this.bossKills++;this.bossDefeated=true;this.bossSpawned=true;this.fx=this.fx.filter(f=>f.kind!=='warn');this.notice(this.stage.bossName+' 격파! · 추가 파밍 가능')}
       obtained+=killXP(ENEMIES[e.kind].xp,this.stageIndex);
       this.pushFX(e.x,e.y,33,0x91e7f3,.28,'spark');
     }

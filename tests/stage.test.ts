@@ -44,15 +44,19 @@ test('clear advances only when another stage exists, carrying progress and reset
  assert.equal(m.level,11);assert.equal(m.passives.wisdom,1);assert.ok(m.evolved.has('orbit'));
  assert.equal(m.player.x,1000);
 });
-test('stockpiled XP cannot reopen the choice panel immediately',()=>{
+test('stockpiled XP offers the next choice without advancing while choosing',()=>{
  const m=new GameModel();
  assert.ok(m.xpNeed>10);
  m.grantXP(100);m.choose(m.options[0]);
  m.step(.025,idle);
- assert.equal(m.phase,'playing');
- assert.ok(m.xp>=m.xpNeed);
- for(let i=0;i<300;i++)m.step(.025,idle);
  assert.equal(m.phase,'upgrade');
+ const time=m.time;
+ assert.ok(m.xp>=m.xpNeed);
+ m.step(.025,idle);
+ assert.equal(m.time,time);
+ assert.ok(m.choose(m.options[0]));
+ assert.equal(m.level,3);
+ assert.equal(m.xp,13);
 });
 function cast(spell:SpellId){
  const m=new GameModel();
@@ -133,7 +137,7 @@ test('boss warning and blast share the same centre while the player moves',()=>{
  assert.ok(m.fx.includes(warning));
  assert.ok(!m.fx.some(f=>f.spell==='boss'));
  for(let i=40;i<Math.ceil(BOSS_WARNING_SECONDS/.025);i++)m.step(.025,{x:-1,y:1});
- const blast=m.fx.find(f=>f.kind==='burst'&&f.r===155)!;
+ const blast=m.fx.find(f=>f.spell==='boss'&&f.r===warning.r)!;
  assert.equal(blast.x,warning.x);assert.equal(blast.y,warning.y);
 });
 
@@ -169,7 +173,7 @@ test('passive bonuses affect combat and fractional kill XP without advancing dur
  m.enemies[0].hp=m.enemies[0].maxHp=2*hit+2;
  m.spawn('wisp',{x:p.x-170,y:p.y});m.enemies[1].hp=0;
  m.step(.025,idle);
- assert.equal(p.hp,93);
+ assert.equal(p.hp,89);
  assert.equal(m.enemies[0].hp,hit+2);
  assert.equal(m.xp,5);
  for(let i=0;i<27;i++)m.step(.025,idle);
@@ -179,18 +183,19 @@ test('passive bonuses affect combat and fractional kill XP without advancing dur
  assert.equal(m.xp,18);
  m.togglePause();
  for(let i=0;i<201;i++)m.step(.025,idle);
- assert.equal(p.hp,86);
+ assert.equal(p.hp,78);
  m.togglePause();
  for(let i=0;i<161;i++)m.step(.025,idle);
- assert.equal(p.hp,88);
+ assert.equal(p.hp,80);
 });
 test('each stage boss telegraphs distinct danger zones, a single dodge prevents damage',()=>{
  for(const [i,stage] of STAGES.entries()){
-   const m=new GameModel(123,[stage]);
+   const m=new GameModel(123);m.stageIndex=i;m.spawnTimer=999;m.spells={};
+   m.player.x=stage.width/2;m.player.y=stage.height/2;
    m.stageTime=stage.bossAt;m.bossPulse=BOSS_WARNING_SECONDS+.01;
    m.step(.025,idle);
    const warnings=m.fx.filter(f=>f.kind==='warn');
-   assert.equal(warnings.length,[1,2,5,5,8,7,9,9,11,13][i]);
+   assert.equal(warnings.length,[1,1,1,3,1,1,1,1,3,1][i]);
    m.player.x=35;m.player.y=35;
    for(let tick=0;tick<Math.ceil(BOSS_WARNING_SECONDS/.025);tick++)m.step(.025,idle);
    const blasts=m.fx.filter(f=>f.kind==='burst');
@@ -200,13 +205,13 @@ test('each stage boss telegraphs distinct danger zones, a single dodge prevents 
  }
 });
 
-test('ten three-minute encounters have progressively denser waves and stronger bosses',()=>{
+test('ten two-minute encounters have progressively denser waves and stronger bosses',()=>{
  assert.equal(STAGES.length,10);
  assert.equal(new Set(STAGES.map(s=>s.map)).size,10);
  assert.equal(new Set(STAGES.map(s=>s.pattern)).size,10);
  for(const [i,s] of STAGES.entries()){
-   assert.equal(s.duration,180);
-   assert.equal(s.bossAt,120);assert.ok(s.wavesEnd<=180);
+   assert.equal(s.duration,120);
+   assert.equal(s.bossAt,60);assert.ok(s.wavesEnd<=s.duration);
    assert.ok(s.bossHp>=1900);
    if(i>0){assert.ok(s.bossHp>STAGES[i-1].bossHp);assert.ok(s.bossHp/STAGES[i-1].bossHp<1.35)}
    assert.equal(s.waves.at(-1)?.at,s.bossAt);
@@ -229,18 +234,18 @@ test('all campaign boss curves increase smoothly, including difficulty extension
 
 test('second normal boss leaves room for pre-ultimate attacks',()=>{
  const m=new GameModel(1,NORMAL_STAGES);
- m.stageIndex=1;m.stageTime=120;m.time=300;m.spells={star:1,orbit:4,frost:3};
+ m.stageIndex=1;m.stageTime=m.stage.bossAt;m.time=300;m.spells={star:1,orbit:4,frost:3};
  m.spawnTimer=1000;m.player.hitCooldown=1000;m.player.facing=0;
  m.spawn('eclipse',{x:m.player.x+130,y:m.player.y});m.bossSpawned=true;
  assert.equal(m.boss!.hp,NORMAL_STAGES[1].bossHp);
  for(let i=0;i<2400&&m.boss;i++)m.step(.025,idle);
  assert.equal(m.bossDefeated,true);
- assert.ok(m.stageTime<160);
+ assert.ok(m.stageTime<m.stage.bossAt+40);
  const warning=new GameModel(1,NORMAL_STAGES);
- warning.stageIndex=1;warning.stageTime=120;warning.bossSpawned=true;
+ warning.stageIndex=1;warning.stageTime=warning.stage.bossAt;warning.bossSpawned=true;
  warning.spawn('eclipse',{x:warning.player.x+140,y:warning.player.y});
  warning.bossPulse=BOSS_WARNING_SECONDS+.01;warning.step(.025,idle);
- assert.deepEqual(warning.fx.filter(f=>f.kind==='warn').map(f=>f.r),[82,110]);
+ assert.deepEqual(warning.fx.filter(f=>f.kind==='warn').map(f=>[f.innerR,f.r]),[[76,190]]);
 });
 test('each attack and awakening queues its own cue, including contact with the orbit',()=>{
  for(const id of ['star','frost','orbit','gravity','prism','flare','sunwheel'] as const){

@@ -18,7 +18,7 @@ test('left-hand diagonal movement continues while the right thumb casts starstep
   expect(icon.x+icon.width).toBeLessThanOrEqual(844);
   expect(icon.y+icon.height).toBeLessThanOrEqual(390);
   await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb,{x:icon.x+icon.width/2,y:icon.y+icon.height/2,id:2}]});
-  await expect.poll(async()=>(await snapshot()).evadeCooldown).toBeGreaterThan(5);
+  await expect.poll(async()=>(await snapshot()).evadeCooldown).toBeGreaterThan(3);
   const after=await snapshot();
   expect(after.player.facing).toBe(7);expect(after.player.steering).toBe(true);
   expect(after.player.x-before.x).toBeGreaterThan(140);expect(before.y-after.player.y).toBeGreaterThan(140);

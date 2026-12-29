@@ -6,7 +6,7 @@ const assets=[
  ...Array.from({length:20},(_,i)=>`audio/boss/s${i+1}.wav`),
  ...Array.from({length:20},(_,i)=>`enemies/boss/s${i+1}.png`),
  ...['ember','moon','hourglass','soul'].map(id=>'talismans/'+id+'.webp'),
- ...[...ultimates,'seal','shatter','slash'].map(x=>'effects/ult-'+x+'.webp'),
+ ...[...ultimates,'seal','shatter','slash','magma','burst','harvest','endstar'].map(x=>'effects/ult-'+x+'.webp'),
  ...[...ultimates,'slice'].map(x=>'audio/ult-'+x+'.wav'),
  ...maps.map(x=>'maps/'+x+'.webp'),
  'characters/lyra-directions.webp','characters/lyra-run.webp',

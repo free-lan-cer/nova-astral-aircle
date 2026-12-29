@@ -10,7 +10,7 @@ test('ten connected stages carry upgrades through projectile boss kills',()=>{
  for(let stage=0;stage<10;stage++){
   assert.equal(m.stageIndex,stage);
   m.time+=7;
-  m.grantXP(m.xpNeed);
+  m.grantXP(m.xpNeed-m.xp);
   assert.equal(m.phase,'upgrade');
   assert.ok(m.choose(m.options[0]));
   levels.push(m.level);

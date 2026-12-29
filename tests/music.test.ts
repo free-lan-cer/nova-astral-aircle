@@ -14,7 +14,7 @@ test('each campaign stage selects its attached track and bosses use the dedicate
  const starts=[0,1,2,5,9,14,19].map(stage=>stagePlaylist({...field(),stage})[0]);
  assert.deepEqual(starts,['stage01','stage02','stage03','stage06','stage10','stage15','stage20']);
  assert.equal(stagePlaylist({...field(),boss:true})[0],'bossBattle');
- assert.equal(Object.keys(BGM).length,30);
+ assert.equal(new Set(Array.from({length:20},(_,stage)=>BGM[stagePlaylist({...field(),stage})[0]])).size,20);
 });
 test('stage and boss transitions change sources, volume and pause preserve the current position',()=>{
  const {audio,player}=setup();player.update(field(),1);

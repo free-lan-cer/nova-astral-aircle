@@ -64,7 +64,7 @@ test('clear TP and growth transfer to a fresh mobile browser without repeating r
     await page.evaluate(()=>{
       const api=(window as any).__NOVA_HARNESS__;
       if(api.snapshot().phase==='upgrade')api.choose(api.snapshot().options[0]);
-      api.setTime(120);
+      api.setTime(60);
       if(api.snapshot().phase==='upgrade')api.choose(api.snapshot().options[0]);
       api.defeatBoss();
       if(api.snapshot().phase==='upgrade')api.choose(api.snapshot().options[0]);

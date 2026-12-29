@@ -150,11 +150,14 @@ function hardStage(s:Stage):Stage{
  return {...s,health:s.health*1.12,speed:s.speed*1.008,bossHp:Math.round(s.bossHp*1.35),
    waves:s.waves.map(w=>({...w,interval:w.interval*.95}))};
 }
+// Interpolate the final five bosses from the actual hard stage 15 rather than
+// dropping below its HP at the difficulty extension.
+const hard15=hardStage(NORMAL_STAGES[14]).bossHp;
 export const HARD_STAGES:readonly [Stage,...Stage[]]=[
  hardStage(NORMAL_STAGES[0]),...NORMAL_STAGES.slice(1).map(hardStage),
  ...finalFrontiers.map(([name,bossName,source,tint],i):Stage=>({
    ...NORMAL_STAGES[14],map:STAGES[source].map,name,bossName,tint,pattern:'fault',
-   health:7.7+i*.4,speed:1.5+i*.02,bossHp:Math.round((36500+i*2800)*1.08),
+   health:7.7+i*.4,speed:1.5+i*.02,bossHp:Math.round(hard15+(51516-hard15)*(i+1)/finalFrontiers.length),
    waves:hardStage(NORMAL_STAGES[14]).waves.map(w=>({...w,count:w.count+2,interval:w.interval/(1+i*.025)}))
  }))
 ];

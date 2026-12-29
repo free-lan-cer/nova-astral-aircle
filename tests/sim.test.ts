@@ -101,8 +101,8 @@ test('the final hard stage starts with all ten ultimate spells available',()=>{
  assert.equal(m.stageIndex,19);assert.ok(m.canAwaken('endstar'));
 });
 
-test('a cleared stage restores sixty percent of missing HP without erasing damage',()=>{
- for(const [before,after] of [[20,68],[50,80],[80,92],[100,100]] as const){
+test('a cleared stage restores 28 percent of missing HP without erasing damage',()=>{
+ for(const [before,after] of [[20,42],[50,64],[80,86],[100,100]] as const){
    const m=new GameModel(1,STAGES);
    m.player.hp=before;m.bossDefeated=true;
    assert.ok(m.advanceStage());
@@ -124,12 +124,13 @@ test('boss kill enables optional farming, timeout loses and final kill wins',()=
  m.time=m.stageTime=m.stage.bossAt-.01;
  m.step(.06,idle);
  assert.ok(m.boss&&m.bossSpawned);
+ const need=m.xpNeed;
  m.boss.hp=0;m.step(.02,idle);
  assert.equal(m.stageIndex,0);assert.ok(m.bossDefeated);assert.equal(m.bossKills,1);
  if(m.options.length)assert.ok(m.choose(m.options[0]));
  assert.ok(m.advanceStage());
  assert.equal(m.phase,'playing');assert.equal(m.stageIndex,1);assert.equal(m.stageTime,0);
- assert.ok(m.xp>=30);assert.equal(m.ultimateReady,false);
+ assert.equal(m.xp,50-need);assert.equal(m.ultimateReady,false);
  const n=new GameModel();
  n.time=n.stageTime=DURATION-.01;n.step(.06,idle);
  assert.equal(n.phase,'lost');

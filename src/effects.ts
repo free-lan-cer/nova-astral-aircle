@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 import { SPELLS } from './data.ts';
 import type { GameModel, Vec } from './sim.ts';
-import { blastRadius, type Ultimate } from './ultimates.ts';
+import {CORE_RADIUS,ORB_RADIUS,WINDUP} from './barrage.ts';
+import { blastRadius, METEOR_FLIGHT, type Ultimate } from './ultimates.ts';
 import type {RenderView} from './render-view.ts';
 import {strokeArc} from './render-shapes.ts';
 
@@ -135,6 +136,76 @@ function bolt(g:Graphics,from:Vec,to:Vec,t:number,a:number){
   flare(g,to.x,to.y,36,0x98faff,a);
 }
 
+// Shared trajectory for the rock sprite, flame wake and landing circle.
+export function meteorPose(u:Ultimate,s:Vec){
+  const progress=Math.max(0,Math.min(1,u.strikeAge/METEOR_FLIGHT));
+  const angle=.5+.22*sin(u.nextPulse*9);
+  const height=420*(1-progress**1.6);
+  const decay=Math.max(0,1-(u.strikeAge-METEOR_FLIGHT)/(u.spec.interval-METEOR_FLIGHT));
+  return {x:s.x+height*sin(angle),y:s.y-height*cos(angle),angle,progress,fade:Math.min(1,decay)};
+}
+
+function meteor(g:Graphics,u:Ultimate,s:Vec){
+  const {x,y,angle,progress,fade}=meteorPose(u,s);
+  if(progress<1){
+    g.lineStyle(3,0xffc15b,.74).strokeCircle(s.x,s.y,blastRadius)
+      .lineStyle(2,0xffebbc,.86).strokeCircle(s.x,s.y,blastRadius*(1-progress));
+    g.save().translateCanvas(x,y).rotateCanvas(angle);
+    for(let i=0;i<12;i++){
+      const offset=(i-5.5)*8;
+      const length=(260-3*Math.abs(offset))*(.86+.2*cos(i*5+u.age*48));
+      g.fillStyle(i%2?0xff4c15:0xffa21c,.63).fillTriangle(offset-15,5,offset+15,3,offset*1.55,-length);
+    }
+    g.fillStyle(0xffefaa,.9).fillTriangle(-32,0,32,0,0,-210);
+    g.fillStyle(0xff8c26,.8).fillCircle(0,0,52).fillStyle(0xffed95,1).fillCircle(0,0,47);
+    g.restore();
+  }else{
+    const r=blastRadius*(1-fade**3);
+    g.lineStyle(3+7*fade,0xffdf93,fade).strokeCircle(s.x,s.y,r);
+    for(let i=0;i<14;i++){
+      const theta=i*tau/14+u.nextPulse;
+      const d=r*(.75+.32*sin(i*14));
+      const dx=cos(theta),dy=sin(theta);
+      g.lineStyle(2+4*fade,i%2?0xf75514:0xffde73,fade)
+        .lineBetween(s.x+d*dx,s.y+d*dy,s.x+(d+42*fade)*dx,s.y+(d+42*fade)*dy);
+    }
+    flare(g,s.x,s.y,76*fade,0xffb031,fade);
+  }
+}
+
+export function drawBarrage(g:Graphics,m:GameModel,view:RenderView){
+  const {charge,shots}=m.barrage;
+  if(charge){
+    const progress=1-charge.left/WINDUP;
+    g.save().translateCanvas(charge.x,charge.y);
+    g.lineStyle(3,0xffb0d0,.9).strokeCircle(0,0,72-24*progress);
+    for(const angle of charge.angles){
+      const dx=cos(angle),dy=sin(angle);
+      g.lineStyle(4,0x430f39,.9).lineBetween(dx*48,dy*48,dx*92,dy*92)
+        .lineStyle(2,0xff9ec1,1).lineBetween(dx*48,dy*48,dx*92,dy*92);
+      const d=50+progress*36;
+      g.fillStyle(0xff195b,1).fillCircle(d*dx,d*dy,5+progress*2)
+        .fillStyle(0xffffff,1).fillCircle(d*dx,d*dy,3);
+    }
+    g.restore();
+  }
+  for(const s of shots){
+    const {x,y}=s;
+    if(!view.contains(x,y,35))continue;
+    g.lineStyle(8,0xff285b,.52).lineBetween(x,y,x-s.vx*.105,y-s.vy*.105);
+    g.fillStyle(0x370525,1).fillCircle(x,y,ORB_RADIUS+2)
+      .fillStyle(0xff1756,1).fillCircle(x,y,ORB_RADIUS)
+      .fillStyle(0xfff5d4,1).fillCircle(x,y,ORB_RADIUS-3)
+      .fillStyle(0xffffff,1).fillCircle(x-1,y-1,2);
+  }
+  if(charge||shots.length){
+    const {x,y}=m.player;
+    g.fillStyle(0x071627,1).fillCircle(x,y,CORE_RADIUS+2)
+      .fillStyle(0x5af9ff,1).fillCircle(x,y,CORE_RADIUS)
+      .fillStyle(0xffffff,1).fillCircle(x,y,3);
+  }
+}
+
 export function drawUltimate(g:Graphics,u:Ultimate){
   const {radius:r,interval,duration}=u.spec,t=u.age,p=u.center;
   const a=Math.min(1,(duration-t)*3),pulse=Math.max(0,(u.nextPulse-t)/interval);
@@ -143,15 +214,7 @@ export function drawUltimate(g:Graphics,u:Ultimate){
     let from=p;
     for(const s of u.strikes){
       if(u.id==='storm')bolt(g,from,s,t,pulse);
-      else{
-        g.save().translateCanvas(s.x,s.y).rotateCanvas(.54);
-        for(let i=0;i<10;i++){
-          const d=16+10*cos(i*9+t*27);
-          g.fillStyle(i%2?0xff6835:0xffdd74,pulse*.75).fillTriangle(-d,0,d,0,6*sin(i),-520*pulse);
-        }
-        g.restore();
-        explosion(g,s,blastRadius,pulse);
-      }
+      else meteor(g,u,s);
       from=s;
     }
     if(!u.strikes.length)flare(g,p.x,p.y-56,15+6*cos(t*9),u.id==='storm'?0xadcaff:0xffb464,a);
@@ -174,9 +237,45 @@ export function drawUltimate(g:Graphics,u:Ultimate){
       .lineStyle(5,0xffddff,a).strokeCircle(0,0,core)
       .fillStyle(0x09031b,a).fillCircle(0,0,core-2)
       .rotateCanvas(-.36).lineStyle(4,0xe7bbff,a).strokeEllipse(0,0,228,34);
-  }else if(['dawn','harvest','bastion','endstar'].includes(u.id)){
-    const r=u.spec.radius*(1-pulse);
-    g.lineStyle(12,parseInt(u.spec.color.slice(1),16),a*pulse).strokeCircle(0,0,r).lineStyle(3,0xfff3d5,a).strokeCircle(0,0,r*.9);
+  }else if(u.id==='dawn'){
+    const wave=r*(1-pulse**2);
+    g.lineStyle(3+12*pulse,0xff974c,a*pulse).strokeCircle(0,0,wave)
+      .lineStyle(3,0xfff3d5,a*pulse).strokeCircle(0,0,wave*.94);
+    for(let i=0;i<24;i++){
+      g.rotateCanvas(tau/24);
+      const tip=wave+(i%2?42:85)*pulse;
+      g.fillStyle(0xffcf71,a*pulse*.66).fillTriangle(wave*.7,-5,wave*.7,5,tip,0);
+      if(i%2===0)flare(g,wave,0,19*pulse,0xffe998,a*pulse);
+    }
+  }else if(u.id==='harvest'){
+    // Wisps spiral inward as the healing pulse returns to the caster.
+    for(let i=0;i<12;i++){
+      const angle=t*1.5+i*tau/12;
+      const d=36+(r-36)*((pulse+(i%2)*.5)%1);
+      strokeArc(g.lineStyle(2,0x69ffcb,a*.57),0,0,d,angle-.31,angle);
+      flare(g,d*cos(angle),d*sin(angle),10+8*pulse,0xbbffbc,a);
+    }
+  }else if(u.id==='bastion'){
+    const side=r*Math.tan(PI/10),d=r*cos(PI/10);
+    g.rotateCanvas(t*.23);
+    for(let i=0;i<10;i++){
+      g.rotateCanvas(tau/10);
+      const w=side*.84,h=23+14*pulse;
+      g.fillStyle(0x429dff,.17*a).fillTriangle(d,-w,d,w,d-h*2,0);
+      g.lineStyle(4,0x88ccff,.85*a).lineBetween(d,-w,d,w)
+        .lineStyle(2,0xdfffff,a).lineBetween(d,-w,d-h,0).lineBetween(d-h,0,d,w);
+      g.fillStyle(0xcaffff,a).fillTriangle(d+12,0,d-5,-8,d-5,8);
+      flare(g,d,0,11+7*pulse,0x9af4ff,a);
+    }
+  }else if(u.id==='endstar'){
+    g.rotateCanvas(-t*.42);
+    for(let i=0;i<8;i++){
+      g.rotateCanvas(PI/4);
+      const tip=r*(1-pulse*.7),w=6+pulse*16;
+      g.fillStyle(0xa723b7,.28*a).fillTriangle(45,-w*2,45,w*2,tip,0)
+        .fillStyle(0xffbbef,.84*a*pulse).fillTriangle(60,-w,60,w,tip,0);
+      flare(g,tip,0,26,0xff82c6,pulse*a);
+    }
   }else if(u.id==='sun'){
     g.fillStyle(0xff6721,.12*a).fillCircle(0,0,r);
     g.rotateCanvas(t*1.6);

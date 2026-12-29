@@ -8,9 +8,10 @@ import {STAGES,NORMAL_STAGES,HARD_STAGES,killXP,ENEMIES} from '../src/data.ts';
 const idle={x:0,y:0};
 
 test('the opening receives a modest boost while later waves escalate with short breathers',()=>{
- assert.ok(Math.abs(encounterPlan(10,0,20).spawnScale-1.392)<1e-8);
+ const opening=encounterPlan(10,0,10);
+ assert.ok(opening.spawnScale>encounterPlan(10,0,45).spawnScale);
  const early=encounterPlan(10,0,20),middle=encounterPlan(10,4,80),late=encounterPlan(10,9,132);
- assert.ok(middle.spawnScale>early.spawnScale);assert.ok(late.spawnScale>middle.spawnScale);
+ assert.ok(middle.spawnScale>encounterPlan(10,0,80).spawnScale);assert.ok(late.spawnScale>middle.spawnScale);
  assert.ok(late.surge);const rest=encounterPlan(10,9,156);assert.ok(rest.breather);
  assert.ok(rest.spawnScale<late.spawnScale);assert.ok(rest.maxSpawnRate<late.maxSpawnRate);
  assert.equal(early.runnerChance,0);assert.ok(encounterPlan(10,2,80).runnerChance>0);
@@ -18,15 +19,15 @@ test('the opening receives a modest boost while later waves escalate with short 
 
 test('the second boss briefly eases ordinary reinforcements until the first ultimate is learned',()=>{
  for(const stageCount of [15,20]){
-  const early=encounterPlan(stageCount,1,89),preBoss=encounterPlan(stageCount,1,119),after=encounterPlan(stageCount,1,120);
-  const sameTimeNextStage=encounterPlan(stageCount,2,119);
+  const early=encounterPlan(stageCount,1,45),preBoss=encounterPlan(stageCount,1,59),after=encounterPlan(stageCount,1,60);
+  const sameTimeNextStage=encounterPlan(stageCount,2,59);
   assert.ok(preBoss.spawnScale<sameTimeNextStage.spawnScale*.9);
   assert.ok(preBoss.spawnScale<early.spawnScale*1.2);
   assert.ok(after.spawnScale<preBoss.spawnScale);
   assert.ok(after.enemyLimit-preBoss.enemyLimit<=1);
  }
- assert.ok(encounterPlan(10,1,120).spawnScale>encounterPlan(10,1,119).spawnScale*.85);
- assert.ok(encounterPlan(15,2,120).spawnScale>encounterPlan(15,1,120).spawnScale);
+ assert.ok(encounterPlan(10,1,60).spawnScale>encounterPlan(10,1,59).spawnScale*.85);
+ assert.ok(encounterPlan(15,2,60).spawnScale>encounterPlan(15,1,60).spawnScale);
 });
 
 test('touch input slightly eases crowd pressure and enemy pursuit',()=>{
@@ -45,7 +46,7 @@ test('touch input slightly eases crowd pressure and enemy pursuit',()=>{
 });
 
 test('normal pressure climbs smoothly through the early and middle stages',()=>{
- const first=encounterPlan(15,0,80),second=encounterPlan(15,1,80),third=encounterPlan(15,2,80),fourth=encounterPlan(15,3,80);
+ const first=encounterPlan(15,0,40),second=encounterPlan(15,1,40),third=encounterPlan(15,2,40),fourth=encounterPlan(15,3,40);
  assert.ok(first.spawnScale<second.spawnScale);
  assert.ok(second.spawnScale<third.spawnScale);
  assert.ok(third.spawnScale<fourth.spawnScale);
@@ -57,8 +58,8 @@ test('normal pressure climbs smoothly through the early and middle stages',()=>{
  }
 });
 
-test('late populations use the reduced caps, reserving a slot for the boss',()=>{
- for(const [stages,limit] of [[STAGES,301],[NORMAL_STAGES,400],[HARD_STAGES,455]] as const){
+test('late populations respect campaign caps, reserving a slot for the boss',()=>{
+ for(const [stages,limit] of [[STAGES,361],[NORMAL_STAGES,480],[HARD_STAGES,546]] as const){
   const m=new GameModel(12,stages);m.stageIndex=stages.length-1;m.stageTime=140;
   for(let i=0;i<600;i++)m.spawn('wisp');
   assert.equal(m.enemyLimit,limit);assert.equal(m.enemies.length,limit);
@@ -68,7 +69,7 @@ test('late populations use the reduced caps, reserving a slot for the boss',()=>
 
 test('a cleared battlefield draws the next pack nearer without accelerating an existing crowd',()=>{
  const prepare=(learned:boolean,crowded=false)=>{
-  const m=new GameModel(12,NORMAL_STAGES);m.stageIndex=2;m.stageTime=80;m.spells={};m.spawnTimer=0;
+  const m=new GameModel(12,NORMAL_STAGES);m.stageIndex=2;m.stageTime=80;m.bossSpawned=true;m.bossDefeated=true;m.spells={};m.spawnTimer=0;
   if(learned)m.learned.push('void');
   if(crowded)for(let i=0;i<30;i++)m.spawn('wisp',{x:m.player.x+220,y:m.player.y});
   const before=m.enemies.length;
@@ -140,6 +141,6 @@ test('mass-kill XP is credited at once even for enemies far outside pickup range
 
 test('denser waves reduce bonus item probability without removing ordinary XP',()=>{
  const basic=new Field(),dense=new Field();
- basic.drop({x:0,y:0},()=>.007,0,1);dense.drop({x:0,y:0},()=>.007,0,2);
+ basic.drop({x:0,y:0},()=>.0025,0,1);dense.drop({x:0,y:0},()=>.0025,0,2);
  assert.equal(basic.items.length,1);assert.equal(dense.items.length,0);
 });

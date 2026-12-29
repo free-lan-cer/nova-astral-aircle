@@ -6,7 +6,7 @@ test('black hole and meteor run together with separate clocks and no resource me
  await page.evaluate(()=>{
   const h=(window as any).__NOVA_HARNESS__;
   const settle=()=>{for(let i=0;i<5&&h.snapshot().phase==='upgrade';i++)h.choose(h.snapshot().options[0])};
-  for(let stage=0;stage<4;stage++){settle();h.setTime(120);settle();h.defeatBoss();settle();h.advanceStage();settle()}
+  for(let stage=0;stage<4;stage++){settle();h.setTime(60);settle();h.defeatBoss();settle();h.advanceStage();settle()}
   h.spawn('eclipse',240,0);
  });
  await expect(page.locator('#soul')).toHaveCount(0);

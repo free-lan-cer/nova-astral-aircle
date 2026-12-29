@@ -44,7 +44,7 @@ function checkDirection(x:number,y:number,input:Vec){
     `expected (${input.x},${input.y}), got (${x},${y})`);
 }
 
-test('all eight inputs steer the mage and her shots even with a boss behind',()=>{
+test('all eight inputs steer straight shots while guided spells cover the rear',()=>{
   for(const [index,input] of directions.entries()){
     const m=new GameModel();
     m.spells={star:1,flare:1,frost:1,sunwheel:1,prism:1};
@@ -57,7 +57,8 @@ test('all eight inputs steer the mage and her shots even with a boss behind',()=
     for(const id of ['star','flare','frost','sunwheel']){
       const shots=m.bullets.filter(b=>b.spell===id);
       const center=shots[Math.floor(shots.length/2)];
-      checkDirection(center.vx,center.vy,input);
+      const guided=id==='frost'||id==='flare';
+      checkDirection(center.vx,center.vy,guided?{x:-input.x,y:-input.y}:input);
     }
     const beams=m.fx.filter(f=>f.kind==='beam');
     assert.equal(beams.length,2);
@@ -86,7 +87,7 @@ test('changing direction leaves a launched arrow on course and turns the next sh
 
 test('evolved volleys and rifts stay centered on a diagonal and deal damage along it',()=>{
   const input={x:-1,y:-1};
-  for(const id of ['frost','sunwheel','gravity','prism'] as const){
+  for(const id of ['sunwheel','gravity','prism'] as const){
     const m=new GameModel();
     m.spells={[id]:SPELLS[id].max};m.evolved.add(id);
     const p=m.player;

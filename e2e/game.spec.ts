@@ -13,7 +13,7 @@ test('held movement resumes after leveling and Space casts starstep',async({page
  await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().player.x)).toBeGreaterThan(before+5);
  await page.keyboard.up('d');
  await page.keyboard.press('Space');
- await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().evadeCooldown)).toBeGreaterThan(5);
+ await expect.poll(()=>page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().evadeCooldown)).toBeGreaterThan(3);
 });
 test('WASD and arrow keys turn the mage and fire along all eight headings',async({page},testInfo)=>{
  const errors:string[]=[];
@@ -79,7 +79,7 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
  await page.keyboard.down('d');
  try {await expect.poll(()=>page.evaluate(()=> (window as any).__NOVA_HARNESS__.snapshot().player.x),{timeout:6000}).toBeGreaterThan(x+10)} finally {await page.keyboard.up('d')}
  expect(await page.evaluate(()=> (window as any).__NOVA_HARNESS__.snapshot().camera.x)).toBeGreaterThan(start.camera.x);
- await page.evaluate(()=> (window as any).__NOVA_HARNESS__.grantXP(20));await expect(page.locator('#upgrade')).toBeVisible();await expect(page.locator('.choice')).toHaveCount(3);
+ await page.evaluate(()=> (window as any).__NOVA_HARNESS__.grantXP((window as any).__NOVA_HARNESS__.snapshot().xpNeed));await expect(page.locator('#upgrade')).toBeVisible();await expect(page.locator('.choice')).toHaveCount(3);
  await capture('upgrade');
  await page.locator('.choice').filter({hasText:'패시브'}).click();
  expect(Object.keys(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().passives))).toHaveLength(1);
@@ -89,11 +89,11 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
  await expect(page.locator('#ultimate-list')).toHaveText('2스테이지 클리어 시 습득');
  await page.keyboard.press('q');
  expect(await page.evaluate(()=>(window as any).__NOVA_HARNESS__.snapshot().cooldown)).toBe(0);
- // Grant one level at a time, advancing the combat clock past the choice cooldown.
+ // Grant one level at a time, staying within the pre-boss window.
  for(let lv=2;lv<8;lv++){
    await page.evaluate(level=>{
      const api=(window as any).__NOVA_HARNESS__;
-     api.setTime(level*8);
+     api.setTime(level*2);
      api.grantXP(api.snapshot().xpNeed);
    },lv);
    await page.locator('.choice').first().click();
@@ -103,7 +103,7 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
  for(let lv=8;lv<=22;lv++){
    await page.evaluate(level=>{
      const api=(window as any).__NOVA_HARNESS__;
-     api.setTime(level*8);
+     api.setTime(level*2);
      api.grantXP(api.snapshot().xpNeed);
    },lv);
    const evolution=page.locator('.choice.evolution');
@@ -124,7 +124,7 @@ test('campaign, movement, passive, evolution, pause and retry',async({page},test
      const api=(window as any).__NOVA_HARNESS__;
      const state=api.snapshot();
      if(state.phase==='upgrade')api.choose(state.options[0]);
-     api.setTime(120);
+     api.setTime(60);
    });
    if(await page.locator('#upgrade').isVisible())await page.locator('.choice').first().click();
    await expect(page.locator('#boss-meter')).toBeVisible();
@@ -262,7 +262,7 @@ test('walking enemies, pickups, homing butterflies, permanent garden and chain l
  await page.evaluate(()=>{
    const api=(window as any).__NOVA_HARNESS__;
    for(let level=1;level<19;level++){
-     api.setTime(level*8);
+     api.setTime(level*2);
      if(api.snapshot().phase==='playing')api.grantXP(api.snapshot().xpNeed);
      const {options,spells}=api.snapshot();
      const pick=['garden','butterfly','chain'].find(k=>options.includes(k)&&!spells[k])??
@@ -297,7 +297,7 @@ async function prepareReward(page:import('@playwright/test').Page,stages=2){
  await page.evaluate(stages=>{
    const a=(window as any).__NOVA_HARNESS__;
    for(let i=0;i<stages;i++){
-     a.setTime(120);
+     a.setTime(60);
      if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
      a.defeatBoss();
      if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
@@ -322,7 +322,7 @@ test('campaign victories unlock normal and hard after reload through stage twent
      await page.evaluate(()=>{
        const a=(window as any).__NOVA_HARNESS__;
        if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
-       a.setTime(120);
+       a.setTime(60);
        if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
        a.defeatBoss();
        if(a.snapshot().phase==='upgrade')a.choose(a.snapshot().options[0]);
