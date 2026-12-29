@@ -1,4 +1,4 @@
-import { itemKinds,ITEMS,type Buff } from './field.ts';
+﻿import { itemKinds,ITEMS,type Buff } from './field.ts';
 import { FieldView } from './fieldView.ts';
 import {RenderView} from './render-view.ts';
 import {strokeArc} from './render-shapes.ts';
@@ -277,10 +277,11 @@ const keys=new Set<string>();
 const keyboardMovement=new KeyboardMovement();
 const pressed=(...s:string[])=>s.some(k=>keys.has(k));
 const volumes:Record<Cue,number>={
-  pickup:.24,garden:.16,chain:.3,butterfly:.21,thunder:.32,'ult-slice':.23,star:.12,frost:.27,orbit:.18,flare:.29,gravity:.29,prism:.21,sunwheel:.24,awaken:.43,
+  pickup:.24,garden:.16,chain:.3,butterfly:.21,thunder:.32,'ult-slice':.23,star:.12,frost:.27,orbit:.13,flare:.29,gravity:.29,prism:.21,sunwheel:.24,awaken:.43,
   collect:.13,level:.28,hit:.28,boss:.42,explosion:.42,bomb:.46,'boss-warn':.35,'boss-impact':.48
 };
 const samples:Partial<Record<Cue,string>>={pickup:'collect'};
+const SOFT_SOUNDS=new Set(['orbit', 'frost', 'chain', 'prism', 'sunwheel', 'level', 'ult-blade', 'ult-ice', 'ult-slice', 'ult-storm']);
 const FORGE_SOUNDS=new Set(['star', 'frost', 'orbit', 'butterfly', 'garden', 'chain', 'thunder', 'flare', 'gravity', 'prism', 'sunwheel', 'explosion', 'ult-void', 'ult-meteor', 'ult-sun', 'ult-storm', 'ult-ice', 'ult-blade', 'ult-slice', 'boss-warn', 'hit', 'collect', 'level']);
 const bossSkillAudioKey=(stageIndex:number)=>`boss-skill-${Math.max(1,Math.min(20,stageIndex+1))}`;
 const lastPlayed=new Map<Cue,number>();
@@ -581,8 +582,8 @@ class AstralScene extends Phaser.Scene {
       if(file.type==='audio')this.audioFailed=true;
       else this.loadErrors.add(file.key);
     });
-    this.load.spritesheet('stage-mobs',asset('enemies/stage-mobs.webp'),{frameWidth:192,frameHeight:192});
-    this.load.spritesheet('stage-bosses',asset('enemies/stage-bosses.webp'),{frameWidth:192,frameHeight:192});
+    this.load.spritesheet('stage-mobs',asset('enemies/stage-mobs-polished.webp'),{frameWidth:192,frameHeight:192});
+    this.load.spritesheet('stage-bosses',asset('enemies/stage-bosses-polished.webp'),{frameWidth:192,frameHeight:192});
     this.load.spritesheet('stage-props',asset('scenery/stage-props.webp'),{frameWidth:160,frameHeight:160});
     this.load.spritesheet('stage-fauna',asset('scenery/stage-fauna.webp'),{frameWidth:96,frameHeight:96});
     for(const key of itemKinds)this.load.image(key,asset('icons/'+key+'.webp'));
@@ -593,11 +594,13 @@ class AstralScene extends Phaser.Scene {
     this.load.spritesheet('lyra-run',asset(LYRA_RUN.path),{frameWidth:LYRA_RUN.frameSize,frameHeight:LYRA_RUN.frameSize});
     STAGES.forEach((s,i)=>this.load.image('map'+i,asset(s.map)));
     for(const [key,path] of Object.entries(ASSET_KEYS))this.load.image(key,asset(path));
+    this.load.image('barrage-star',asset('effects/barrage-star.webp'));
+    this.load.image('barrage-crystal',asset('effects/barrage-crystal.webp'));
     for(const id of [...starterIds,'seal','slash','shatter','magma','plume','burst','harvest','endstar']){
       this.load.image('ult-'+id,asset('effects/ult-'+id+'.webp'));
     }
     const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&k!=='boss-impact'&&!(k in samples)),...starterIds.map(id=>'ult-'+id),'boss-forest','boss-crystal'];
-    for(const name of cues)this.load.audio(name,asset('audio/'+(FORGE_SOUNDS.has(name)?'forge-':'')+name+'.wav'));
+    for(const name of cues)this.load.audio(name,asset('audio/'+(SOFT_SOUNDS.has(name)?'soft-':FORGE_SOUNDS.has(name)?'forge-':'')+name+'.wav'));
     for(let stage=1;stage<=20;stage++){
       this.load.audio(bossSkillAudioKey(stage-1),asset('audio/boss/s'+stage+'.wav'));
       this.load.image('boss-skill-'+stage,asset('enemies/boss/s'+stage+'.png'));
@@ -648,6 +651,7 @@ class AstralScene extends Phaser.Scene {
   resetVisuals(){if(!this.hero)return;for(const id of this.views.keys())this.releaseEnemy(id);this.fieldView.clear();this.scenery.clear();this.dynamic.clear();this.warnings.clear();
     for(const v of this.flashes.values()){v.setVisible(false);this.flashPool.push(v)}
     for(const light of this.spellLights)light.setVisible(false);
+    for(const star of this.barrageStars)star.setVisible(false);
     this.flashes.clear();this.paintedTime=-1;this.currentStage=-1;this.hero.setVisible(!!model)}
   private syncStage(m:GameModel){
     if(this.currentStage!==m.stageIndex){
@@ -660,6 +664,22 @@ class AstralScene extends Phaser.Scene {
     const camera=m.camera;
     this.cameras.main.setScroll(camera.x,camera.y);
     el('arena').classList.toggle('near-top',m.player.y-camera.y<85);
+  }
+  private barrageStars:Phaser.GameObjects.Image[]=[];
+  private drawBarrageStars(m:GameModel){
+    let count=0;
+    for(const shot of m.barrage.shots){
+      if((shot.style!=='star'&&shot.style!=='crystal')||!this.view.contains(shot.x,shot.y,36))continue;
+      const sprite=this.barrageStars[count]??=this.add.image(0,0,'barrage-star').setDepth(4.9);
+      const crystal=shot.style==='crystal';
+      const texture=crystal?'barrage-crystal':'barrage-star';
+      if(sprite.texture.key!==texture)sprite.setTexture(texture);
+      sprite.setVisible(true).setPosition(shot.x,shot.y).setDisplaySize(crystal?16:30,crystal?36:30)
+        .setTint(shot.color??0x64e7ff).setAlpha(.94)
+        .setRotation(crystal?Math.atan2(shot.vy,shot.vx)+Math.PI/2:m.time*1.8+count*.9);
+      count++;
+    }
+    for(let i=count;i<this.barrageStars.length;i++)this.barrageStars[i].setVisible(false);
   }
   private spellLights:Phaser.GameObjects.Image[]=[];
   private drawLights(m:GameModel){
@@ -1066,6 +1086,7 @@ class AstralScene extends Phaser.Scene {
       g.fillStyle(0xffedb1).fillTriangle(43,-4,49,0,43,4).restore();
     }
     this.drawImpacts(m);
+    this.drawBarrageStars(m);
     drawBarrage(this.warnings,m,this.view);
     const boss=m.boss;
     if(boss){

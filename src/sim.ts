@@ -97,6 +97,7 @@ export class GameModel {
     this.player.speed*=1+this.bonuses.speed;
     this.mobileAssist=mobileAssist;
     this.rngState=seed>>>0;
+    this.barrage=new Barrage((seed^0x3a7c18d1)>>>0);
     this.stages=stages;
     this.field=new Field();
     this.centerPlayer();
@@ -104,7 +105,12 @@ export class GameModel {
   get stage(){return this.stages[this.stageIndex]}
   get encounter(){
     const plan=encounterPlan(this.stages.length,this.stageIndex,this.stageTime);
-    return this.mobileAssist?{...plan,spawnScale:plan.spawnScale*.94,speedScale:plan.speedScale*.92,runnerChance:plan.runnerChance*.9}:plan;
+    if(!this.mobileAssist)return plan;
+    // Later touch battles have narrower sight lines and simultaneous aiming.
+    const late=Math.min(1,Math.max(0,(this.stageIndex-9)/6));
+    return {...plan,spawnScale:plan.spawnScale*(.94-.07*late),
+      maxSpawnRate:plan.maxSpawnRate*(1-.07*late),
+      speedScale:plan.speedScale*(.92-.08*late),runnerChance:plan.runnerChance*(.9-.1*late)};
   }
   get enemyLimit(){return this.encounter.enemyLimit}
   get facingAngle(){return this.player.facing*TURN}
@@ -146,7 +152,7 @@ export class GameModel {
     this.centerPlayer();
     this.player.hitCooldown=0;
     this.evadeCooldown=this.evadeInvulnerability=0;
-    this.warningZones=[];this.activeUltimates=[];this.barrage=new Barrage();
+    this.warningZones=[];this.activeUltimates=[];this.barrage=new Barrage((this.random()*4294967296)>>>0);
     const recovered=Math.round((this.player.maxHp-this.player.hp)*STAGE_RECOVERY);
     this.heal(recovered);
     this.enemies=[];this.bullets=[];this.fx=[];
@@ -180,7 +186,7 @@ export class GameModel {
     }
     const p=pos??this.spawnPoint(),base=ENEMIES[kind];
     const swarmHealth=kind==='wisp'?this.encounter.wispHealth:1;
-      const hp=kind==='eclipse'?this.stage.bossHp:Math.round(base.hp*this.stage.health*(.96+this.stageTime/430)*swarmHealth);
+      const hp=kind==='eclipse'?this.stage.bossHp:Math.max(1,Math.round(base.hp*this.stage.health*(.96+this.stageTime/430)*swarmHealth*.96*(1-.15*Math.min(1,Math.max(0,(this.stageIndex-9)/6)))));
     this.enemies.push({id:this.nextId++,kind,x:p.x,y:p.y,hp,maxHp:hp,slow:0,stun:0,bladeDelay:0,stride:0,moving:false,left:p.x>this.player.x});
   }
   private spawnPoint(focused=false):Vec{
@@ -641,7 +647,7 @@ export class GameModel {
       }
     }
     if(this.bossPulse<=0){
-      this.bossPulse=Math.max(2.8,4.85-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
+      this.bossPulse=Math.max(3.0,5.05-this.stageIndex*.14)-(boss.hp<boss.maxHp*.4?.2:0);
       this.fx.length=Math.min(this.fx.length,90-this.warningZones.length);
       for(const z of this.warningZones){
         this.pushFX(z.x,z.y,z.r,bossSkill(this.stageIndex).color,.55,'burst',0,0,'boss');
@@ -700,7 +706,7 @@ export class GameModel {
       const pursuit=isBoss?clamp((d-180)/320,0,1)*100:0;
       const slow=e.slow>0?(isBoss?.8:.52):1;
       const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*1.23*(this.stageIndex===0?1.18:1)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
-        Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
+        Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow*.97;
       if((!isBoss||this.bossPulse>BOSS_WARNING_SECONDS)&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;
         e.x+=dx/d*advance;e.y+=dy/d*advance;
@@ -708,7 +714,11 @@ export class GameModel {
         if(Math.abs(dx)>4)e.left=dx<0;
       }
       if(!isBoss)this.separate(e,dt);
-      if(d<ENEMIES[e.kind].radius+16)this.hurt(ENEMIES[e.kind].damage);
+      if(d<ENEMIES[e.kind].radius+16){
+        const late=Math.min(1,Math.max(0,(this.stageIndex-9)/6));
+        const contact=isBoss?1:(1-.28*late)*(this.mobileAssist?1-.1*late:1);
+        this.hurt(ENEMIES[e.kind].damage*contact);
+      }
     }
     const boss=this.boss;
     if(boss&&boss.hp>0)this.bossAttack(boss,dt);

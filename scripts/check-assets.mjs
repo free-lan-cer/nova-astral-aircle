@@ -3,6 +3,10 @@ const spells=['star','frost','orbit','flare','gravity','prism','sunwheel'];
 const maps=['sanctuary','grove','glacier','embers','eclipse','lagoon','clock','roses','storm','observatory'];
 const ultimates=['void','meteor','sun','storm','ice','blade'];
 const assets=[
+ 'effects/barrage-star.webp','effects/barrage-crystal.webp',
+ 'characters/lyra-polished-directions.webp','characters/lyra-polished-run.webp',
+ 'enemies/stage-mobs-polished.webp','enemies/stage-bosses-polished.webp',
+ ...['orbit', 'frost', 'chain', 'prism', 'sunwheel', 'level', 'ult-blade', 'ult-ice', 'ult-slice', 'ult-storm'].map(name=>'audio/soft-'+name+'.wav'),
  ...['star', 'frost', 'orbit', 'butterfly', 'garden', 'chain', 'thunder', 'flare', 'gravity', 'prism', 'sunwheel', 'explosion', 'ult-void', 'ult-meteor', 'ult-sun', 'ult-storm', 'ult-ice', 'ult-blade', 'ult-slice', 'boss-warn', 'hit', 'collect', 'level'].map(name=>'audio/forge-'+name+'.wav'),
  'audio/afterglow.mp3','effects/ult-plume.webp',
  'characters/lyra-forge-directions.webp','characters/lyra-forge-run.webp',

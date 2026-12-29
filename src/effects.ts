@@ -180,6 +180,12 @@ export function drawBarrage(g:Graphics,m:GameModel,view:RenderView){
       g.save().translateCanvas(s.x,s.y).rotateCanvas(Math.atan2(s.vy,s.vx));
       g.lineStyle(4,0x420e34,.9).lineBetween(0,0,55,0)
         .lineStyle(2,0xffabc3,1).lineBetween(0,0,55,0);
+      if(s.turn){
+        const bend=Math.sign(s.turn);
+        g.lineStyle(3,0x31213e,.9).lineBetween(48,0,63,11*bend)
+          .lineStyle(2,0x9eefff,1).lineBetween(48,0,63,11*bend)
+          .fillStyle(0x9eefff,1).fillCircle(63,11*bend,3);
+      }
       const d=16+36*progress;
       g.fillStyle(0xff3666,1).fillTriangle(d+9,0,d-4,7,d-4,-7);
       g.lineStyle(2,0xffd6d4,1).strokeCircle(0,0,13-6*progress);
@@ -189,11 +195,18 @@ export function drawBarrage(g:Graphics,m:GameModel,view:RenderView){
   for(const s of shots){
     const {x,y}=s;
     if(!view.contains(x,y,35))continue;
-    g.lineStyle(8,0xff285b,.52).lineBetween(x,y,x-s.vx*.105,y-s.vy*.105);
-    g.fillStyle(0x370525,1).fillCircle(x,y,ORB_RADIUS+2)
-      .fillStyle(0xff1756,1).fillCircle(x,y,ORB_RADIUS)
-      .fillStyle(0xfff5d4,1).fillCircle(x,y,ORB_RADIUS-3)
-      .fillStyle(0xffffff,1).fillCircle(x-1,y-1,2);
+    const star=s.style==='star'||s.style==='crystal',color=star?(s.color??0x64e7ff):0xff476b;
+    g.lineStyle(star?3:5,color,.38).lineBetween(x,y,x-s.vx*.075,y-s.vy*.075);
+    if(star){
+      // The white centre is inside the unchanged circular hitbox.
+      g.fillStyle(0x203149,.8).fillCircle(x,y,6)
+        .fillStyle(0xffffff,1).fillCircle(x,y,3);
+    }else{
+      g.fillStyle(0x5e092c,.32).fillCircle(x,y,ORB_RADIUS+5)
+        .fillStyle(0x8e103c,.95).fillCircle(x,y,ORB_RADIUS+1)
+        .fillStyle(0xff5279,1).fillCircle(x,y,ORB_RADIUS-1)
+        .fillStyle(0xffe7de,1).fillCircle(x-1,y-1,3);
+    }
   }
   if(charge||shots.length){
     const {x,y}=m.player;

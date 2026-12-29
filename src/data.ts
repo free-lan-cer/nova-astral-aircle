@@ -8,7 +8,7 @@ export interface Stage {
 }
 export const STAGE_SECONDS=120;
 export const BOSS_SECONDS=60;
-export const BOSS_WARNING_SECONDS=1.55;
+export const BOSS_WARNING_SECONDS=1.75;
 export const STAGE_RECOVERY=.28; // fraction of missing HP restored on a cleared stage
 export const killXP=(base:number,stageIndex:number)=>Math.round(base*(1+stageIndex*.22));
 let stageNumber=0;
@@ -146,18 +146,19 @@ const finalFrontiers=[
  ['그림자 정원','가시 심장',7,0xac8cc8],['끝없는 태엽','시간의 감시자',6,0xcabd79],
  ['마지막 별문','밤의 종결자',9,0xeaa7f2]
 ] as const;
-function hardStage(s:Stage):Stage{
- return {...s,health:s.health*1.12,speed:s.speed*1.008,bossHp:Math.round(s.bossHp*1.35),
+function hardStage(s:Stage,index=0):Stage{
+ const late=Math.min(1,Math.max(0,(index-8)/6));
+ return {...s,health:s.health*1.12,speed:s.speed*1.008,bossHp:Math.round(s.bossHp*1.35*(1-.25*late)),
    waves:s.waves.map(w=>({...w,interval:w.interval*.95}))};
 }
 // Interpolate the final five bosses from the actual hard stage 15 rather than
 // dropping below its HP at the difficulty extension.
-const hard15=hardStage(NORMAL_STAGES[14]).bossHp;
+const hard15=hardStage(NORMAL_STAGES[14],14).bossHp;
 export const HARD_STAGES:readonly [Stage,...Stage[]]=[
- hardStage(NORMAL_STAGES[0]),...NORMAL_STAGES.slice(1).map(hardStage),
+ hardStage(NORMAL_STAGES[0]),...NORMAL_STAGES.slice(1).map((s,i)=>hardStage(s,i+1)),
  ...finalFrontiers.map(([name,bossName,source,tint],i):Stage=>({
    ...NORMAL_STAGES[14],map:STAGES[source].map,name,bossName,tint,pattern:'fault',
-   health:7.7+i*.4,speed:1.5+i*.02,bossHp:Math.round(hard15+(51516-hard15)*(i+1)/finalFrontiers.length),
+   health:7.7+i*.4,speed:1.5+i*.02,bossHp:Math.round(hard15+(51516*.75-hard15)*(i+1)/finalFrontiers.length),
    waves:hardStage(NORMAL_STAGES[14]).waves.map(w=>({...w,count:w.count+2,interval:w.interval/(1+i*.025)}))
  }))
 ];
@@ -195,9 +196,9 @@ export const ENEMIES={
  eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:34,radius:54,xp:50,damage:21}
 } as const;
 export type EnemyKind=keyof typeof ENEMIES;
-export const LYRA_SHEET={path:'characters/lyra-forge-directions.webp',frameSize:192};
+export const LYRA_SHEET={path:'characters/lyra-polished-directions.webp',frameSize:192};
 export const LYRA_RUN={
- path:'characters/lyra-forge-run.webp',frameSize:224,frames:6,stride:96,
+ path:'characters/lyra-polished-run.webp',frameSize:224,frames:6,stride:96,
  // Sheet rows: east, southeast, south, north, northeast. Mirror the western poses.
  rows:[0,1,2,1,0,4,3,4]
 } as const;
