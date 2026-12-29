@@ -5,7 +5,7 @@ import {clearTP} from './talismans.ts';
 import {ULTIMATE_KEYS} from './controls.ts';
 
 export function emblem(id:UltimateId){
-  const path=id==='bastion'?'icons/ward.webp':id==='endstar'?'effects/ult-shatter.webp':'effects/ult-'+ultimateArt(id)+'.webp';
+  const path=['void','sun','storm','ice','blade'].includes(id)?'effects/forge-'+id+'.webp':id==='bastion'?'icons/ward.webp':id==='endstar'?'effects/ult-shatter.webp':'effects/ult-'+ultimateArt(id)+'.webp';
   return `<img src="${asset(path)}" alt="">`;
 }
 
@@ -75,6 +75,7 @@ export const home=`
   <p>몬스터를 처치하면 즉시 경험치를 얻어 레벨을 올립니다. 별빛 화살은 고정 기본 공격입니다. 추가 마법은 최대 ${MAX_SPELLS}개까지 장착합니다. 1성 Lv. 1부터 Lv. 5까지 키운 뒤 2성 Lv. 1로 진화하며, 이후에도 각 성급에서 다시 레벨을 올립니다. 쉬움은 최대 3성, 보통 5성, 어려움 7성까지 성장합니다. 높은 성급은 전장을 진행하며 차례로 열립니다.</p>
   <h3>궁극마법</h3>
   ${ultimateIds.map((id,slot)=>{const u=ULTIMATES[id];return `<p><b style="color:${u.color}">${u.name}</b> · ${ULTIMATE_KEYS[slot]} · ${u.duration}초 지속 · 재사용 ${u.cooldown}초<br>${u.effect}</p>`}).join('')}
+  <p>시작 체력은 150입니다. 화면 가장자리의 붉은 화살표는 탄이 날아올 방향입니다. 청록색 점을 탄 사이로 움직이세요. 탄막을 피하며 이동할 때 별빛 화살은 사거리 안의 보스를 자동 조준합니다.</p>
   <p>보스는 흡입에 저항하며 동결과 기절은 둔화로 적용됩니다.</p>
   <h3>탈리스만</h3>
   <p>설정의 탈리스만 성장에서 트리를 엽니다. 난이도 완주 시 쉬움 10 TP, 보통 18 TP, 어려움 28 TP를 받아 여섯 갈래의 24개 노드를 강화합니다. 선행 노드 2단계 이상이 필요하며 최상위 노드는 선행 3단계가 필요합니다. 각 노드의 3단계 효과는 모두 누적되고 강화 비용은 단계별로 증가합니다.</p>

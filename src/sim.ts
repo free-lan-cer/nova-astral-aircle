@@ -38,7 +38,7 @@ function sweep(from:Vec,to:Vec,e:Enemy,width:number){
   return sq(from.x+dx*t-e.x,from.y+dy*t-e.y)<=(width+ENEMIES[e.kind].radius)**2;
 }
 export class GameModel {
-  player={x:0,y:0,hp:100,maxHp:100,speed:190,hitCooldown:0,facing:2,steering:false,runDistance:0};
+  player={x:0,y:0,hp:150,maxHp:150,speed:190,hitCooldown:0,facing:2,steering:false,runDistance:0};
   readonly stages:readonly [Stage,...Stage[]];
   stageIndex=0; stageTime=0;
   time=0; level=1; xp=0; kills=0; bossKills=0; phase:Phase='playing';
@@ -436,7 +436,10 @@ export class GameModel {
     if(id==='chain')return this.chainLightning(level);
     const target=id==='star'?undefined:(p.steering&&(id==='frost'||id==='flare')?this.nearest(p.x,p.y):p.steering?undefined:this.autoTarget(id));
     if(!p.steering&&!target&&id!=='star'&&id!=='thunder'&&id!=='butterfly')return false;
-    const aim=target?Math.atan2(target.y-p.y,target.x-p.x):this.facingAngle;
+    // Cover evasive movement without redirecting volleys already in flight.
+    const boss=id==='star'&&p.steering&&(this.barrage.charge||this.barrage.shots.length)?this.boss:undefined;
+    const aimAt=boss&&boss.hp>0&&length(boss.x-p.x,boss.y-p.y)<=growth.range?boss:target;
+    const aim=aimAt?Math.atan2(aimAt.y-p.y,aimAt.x-p.x):this.facingAngle;
 
     if(id==='thunder'){
       this.pushFX(p.x,p.y,growth.radius,spell.color,.55,'burst',0,0,'thunder');
@@ -646,7 +649,6 @@ export class GameModel {
         if(bossZoneHits(z,this.player))this.hurt(Math.round(18+this.stageIndex*1.6));
       }
       this.warningZones=[];
-      this.barrage.afterBlast();
       this.sounds.push('boss-impact');
     }
   }
@@ -699,7 +701,7 @@ export class GameModel {
       const slow=e.slow>0?(isBoss?.8:.52):1;
       const speed=isBoss?(ENEMIES[e.kind].speed*this.stage.speed+pursuit)*1.23*(this.stageIndex===0?1.18:1)*(this.mobileAssist?.94:1)*slow*(1+this.stageTime/1200):
         Math.min(plan.speedCaps[e.kind as Exclude<EnemyKind,'eclipse'>],ENEMIES[e.kind].speed*this.stage.speed*plan.speedScale)*slow;
-      if((!isBoss||(!this.barrage.charge&&this.bossPulse>BOSS_WARNING_SECONDS))&&d>ENEMIES[e.kind].radius*.7){
+      if((!isBoss||this.bossPulse>BOSS_WARNING_SECONDS)&&d>ENEMIES[e.kind].radius*.7){
         const advance=speed*dt;
         e.x+=dx/d*advance;e.y+=dy/d*advance;
         e.stride+=advance;e.moving=advance>0;
@@ -709,10 +711,11 @@ export class GameModel {
       if(d<ENEMIES[e.kind].radius+16)this.hurt(ENEMIES[e.kind].damage);
     }
     const boss=this.boss;
-    if(boss&&boss.hp>0){
-      if(this.barrage.move(dt,{x:prevX,y:prevY},p))this.hurt(7+Math.floor(this.stageIndex/4));
-      this.barrage.prepare(dt,boss,p,this.stageIndex,this.stages.length===20,this.mobileAssist,this.bossPulse);
-      this.bossAttack(boss,dt);
+    if(boss&&boss.hp>0)this.bossAttack(boss,dt);
+    if(!this.bossDefeated&&(!boss||boss.hp>0)){
+      if(this.barrage.move(dt,{x:prevX,y:prevY},p))this.hurt(5+Math.floor(this.stageIndex/5));
+      this.barrage.prepare(dt,this.camera,this.viewWidth,this.viewHeight,p,this.stageIndex,
+        this.mobileAssist,!!boss,boss?this.bossPulse:Infinity);
     }
     let obtained=0,ordinaryKills=0;
     for(const e of this.enemies)if(e.hp<=0){

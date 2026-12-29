@@ -281,6 +281,7 @@ const volumes:Record<Cue,number>={
   collect:.13,level:.28,hit:.28,boss:.42,explosion:.42,bomb:.46,'boss-warn':.35,'boss-impact':.48
 };
 const samples:Partial<Record<Cue,string>>={pickup:'collect'};
+const FORGE_SOUNDS=new Set(['star', 'frost', 'orbit', 'butterfly', 'garden', 'chain', 'thunder', 'flare', 'gravity', 'prism', 'sunwheel', 'explosion', 'ult-void', 'ult-meteor', 'ult-sun', 'ult-storm', 'ult-ice', 'ult-blade', 'ult-slice', 'boss-warn', 'hit', 'collect', 'level']);
 const bossSkillAudioKey=(stageIndex:number)=>`boss-skill-${Math.max(1,Math.min(20,stageIndex+1))}`;
 const lastPlayed=new Map<Cue,number>();
 function sound(name:Cue){
@@ -303,7 +304,7 @@ music.id='battle-music';
 root.appendChild(music);
 const soundtrack=new Soundtrack(music,asset);
 function updateMusic(){
-  const context=started&&model?{stage:model.stageIndex,map:model.stage.map,boss:!!model.boss,phase:model.phase}:null;
+  const context=started&&model?{stage:model.stageIndex,map:model.stage.map,boss:!!model.boss,bossDefeated:model.bossDefeated,phase:model.phase}:null;
   soundtrack.update(context,gain.bgm,document.hidden);
 }
 function show(id:string,yes:boolean){el(id).hidden=!yes}
@@ -358,10 +359,7 @@ window.addEventListener('blur',()=>{keys.clear();if(model?.phase==='playing')pau
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&model?.phase==='playing')pause();else updateMusic()});
 let lastPhase='',lastNotice='',noticeTime=-100;
 function icon(key:string){
-  if(key==='garden')return `<img src="${asset('effects/ult-ice.webp')}" alt="">`;
-  if(key==='thunder'||key==='chain')return `<img src="${asset('icons/'+key+'.svg')}" alt="">`;
-  const extension=key in SPELLS?'.webp':key in PASSIVES&&key!=='vigor'&&key!=='haste'?'.svg':'.png';
-  return `<img src="${asset('icons/'+key+extension)}" alt="">`;
+  return `<img src="${asset('effects/forge-'+key+'.webp')}" alt="">`;
 }
 
 function renderLoadout(m:GameModel){
@@ -546,6 +544,7 @@ function paintUI(force=false){
     updateMusic();
   }
   if(m.phase!=='playing'||!model)stick.reset();
+  if(m.phase!==lastPhase&&(m.phase==='upgrade'||lastPhase==='upgrade'))updateMusic();
   lastPhase=m.phase;
   // DOM controls remain responsive while the canvas loop sleeps behind menus.
   scene?.game.loop.wake();
@@ -586,16 +585,19 @@ class AstralScene extends Phaser.Scene {
     this.load.spritesheet('stage-bosses',asset('enemies/stage-bosses.webp'),{frameWidth:192,frameHeight:192});
     this.load.spritesheet('stage-props',asset('scenery/stage-props.webp'),{frameWidth:160,frameHeight:160});
     this.load.spritesheet('stage-fauna',asset('scenery/stage-fauna.webp'),{frameWidth:96,frameHeight:96});
-    for(const key of [...itemKinds,'butterfly'])this.load.image(key,asset('icons/'+key+'.webp'));
+    for(const key of itemKinds)this.load.image(key,asset('icons/'+key+'.webp'));
+    for(const id of [...Object.keys(SPELLS),'void','ice','storm','blade','sun','evade']){
+      this.load.image('forge-'+id,asset('effects/forge-'+id+'.webp'));
+    }
     this.load.spritesheet('lyra',asset(LYRA_SHEET.path),{frameWidth:LYRA_SHEET.frameSize,frameHeight:LYRA_SHEET.frameSize});
     this.load.spritesheet('lyra-run',asset(LYRA_RUN.path),{frameWidth:LYRA_RUN.frameSize,frameHeight:LYRA_RUN.frameSize});
     STAGES.forEach((s,i)=>this.load.image('map'+i,asset(s.map)));
     for(const [key,path] of Object.entries(ASSET_KEYS))this.load.image(key,asset(path));
-    for(const id of [...starterIds,'seal','slash','shatter','magma','burst','harvest','endstar']){
+    for(const id of [...starterIds,'seal','slash','shatter','magma','plume','burst','harvest','endstar']){
       this.load.image('ult-'+id,asset('effects/ult-'+id+'.webp'));
     }
     const cues=[...Object.keys(volumes).filter(k=>k!=='awaken'&&k!=='boss-impact'&&!(k in samples)),...starterIds.map(id=>'ult-'+id),'boss-forest','boss-crystal'];
-    for(const name of cues)this.load.audio(name,asset('audio/'+name+'.wav'));
+    for(const name of cues)this.load.audio(name,asset('audio/'+(FORGE_SOUNDS.has(name)?'forge-':'')+name+'.wav'));
     for(let stage=1;stage<=20;stage++){
       this.load.audio(bossSkillAudioKey(stage-1),asset('audio/boss/s'+stage+'.wav'));
       this.load.image('boss-skill-'+stage,asset('enemies/boss/s'+stage+'.png'));
@@ -664,32 +666,48 @@ class AstralScene extends Phaser.Scene {
     // Share soft, additive lights between casts without allocating sprites every frame.
     let count=0,glowCount=0;
     let limit=this.compact?48:88;
-    const light=(x:number,y:number,color:number,size:number,alpha:number,texture='glow',angle=0)=>{
+    const light=(x:number,y:number,color:number,size:number,alpha:number,texture='glow',angle=0,height=size)=>{
       if(!this.view.contains(x,y,size*.6))return;
       // Budget only decorative halos. Projectile and ultimate artwork must stay visible.
       if(texture==='glow'&&glowCount++>=limit)return;
       const v=this.spellLights[count]??=this.add.image(0,0,'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(2.5);
       if(v.texture.key!==texture)v.setTexture(texture);
       const rock=texture==='ult-magma';
-      const depth=rock||texture==='ult-burst'?3.35:2.5;
+      const depth=rock||texture==='ult-burst'||texture==='ult-plume'?3.35:2.5;
       if(v.depth!==depth)v.setDepth(depth);
       v.setBlendMode(rock?Phaser.BlendModes.NORMAL:Phaser.BlendModes.ADD);
-      v.setVisible(true).setRotation(angle).setPosition(x,y).setTint(color).setDisplaySize(size,size).setAlpha(alpha);
+      v.setVisible(true).setRotation(angle).setPosition(x,y).setTint(color).setDisplaySize(size,height).setAlpha(alpha);
       count++;
     };
     for(const b of m.bullets){
       if(b.spell==='blade'){
         const angle=Math.atan2(b.vy,b.vx);
         light(b.x,b.y,0xffc861,96,.33);
-        light(b.x-28*Math.cos(angle),b.y-28*Math.sin(angle),0xfff3c9,133,1,'ult-blade',angle-Math.PI/2);
-      }else light(b.x,b.y,SPELLS[b.spell].color,b.spell==='flare'?136:85,.65);
+        light(b.x-28*Math.cos(angle),b.y-28*Math.sin(angle),0xffffff,96,1,'forge-blade',angle+Math.PI/2,176);
+      }else if(b.spell!=='butterfly'){
+        const size=b.spell==='sunwheel'?101:b.spell==='flare'?76:b.spell==='frost'?56:50;
+        const angle=b.spell==='sunwheel'?m.time*14:Math.atan2(b.vy,b.vx)+Math.PI/2;
+        light(b.x,b.y,SPELLS[b.spell].color,size*1.4,.35);
+        light(b.x,b.y,0xffffff,b.spell==='frost'?32:size,.96,'forge-'+b.spell,angle,size);
+      }
     }
     for(const b of m.blades){
       light(b.x,b.y,0xffcc65,98,.56);
-      light(b.x,b.y,0xffdc93,100,.84,'ult-slash',b.angle-.8);
+      light(b.x,b.y,0xffffff,98,.94,'forge-orbit',b.angle);
+    }
+    for(const field of m.gardens){
+      light(field.x,field.y,0xffffff,field.radius*2.1,.52,'forge-garden',-field.age*.35);
+    }
+    if(m.evadeInvulnerability>0){
+      light(m.player.x,m.player.y,0xffffff,152,m.evadeInvulnerability/EVASION.invulnerability,'forge-evade',m.facingAngle+Math.PI/2);
     }
     for(const f of m.fx){
-      if(f.kind!=='beam'&&f.kind!=='rift')continue;
+      if(f.kind!=='beam'&&f.kind!=='rift'&&f.kind!=='chain')continue;
+      const tex=f.kind==='beam'?'forge-prism':f.kind==='rift'?'forge-gravity':'forge-chain';
+      const mid=f.r*.5;
+      light(f.x+Math.cos(f.angle)*mid,f.y+Math.sin(f.angle)*mid,0xffffff,f.r*1.12,.88*f.life/f.maxLife,tex,f.angle,
+        f.kind==='rift'?f.width*1.6:f.kind==='beam'?86:62);
+      if(f.kind==='chain')continue;
       const d=f.r*(1-f.life/f.maxLife);
       light(f.x+Math.cos(f.angle)*d,f.y+Math.sin(f.angle)*d,f.color,150,.8);
     }
@@ -701,16 +719,18 @@ class AstralScene extends Phaser.Scene {
       const pulse=Math.max(0,(u.nextPulse-t)/u.spec.interval);
       const {x,y}=u.center;
       light(m.player.x,m.player.y,0xffffff,174+10*pulse,a*(u.id==='blade'?.75:.48)*Math.min(1,.22+t*1.8),'ult-seal',-t*.85);
-      if(u.id==='void')light(x,y,0xffffff,372+18*pulse,a,'ult-void',t*1.9);
-      if(u.id==='sun')light(x,y,0xffffff,435,a*.58,'ult-sun',t*.54);
-      if(u.id==='ice')light(x,y-68,0xffffff,94,a,'ult-ice');
+      if(u.id==='void')light(x,y,0xffffff,548+32*pulse,a,'forge-void',t*1.9);
+      if(u.id==='sun')light(x,y,0xffffff,495,a*.76,'forge-sun',t*.54);
+      if(u.id==='ice')light(x,y-68,0xffffff,147,a,'forge-ice');
       if(u.id==='storm'&&u.strikes.length){
         const first=u.strikes[0];
-        light(first.x+24,first.y-55,0xffffff,166,a*pulse,'ult-storm');
+        light(first.x,first.y-110,0xffffff,203,a*pulse,'forge-storm',0,305);
       }
       if(u.id==='meteor')for(const pos of u.strikes){
         const flight=meteorPose(u,pos);
         if(!u.meteorLanded){
+          const len=240+32*Math.sin(t*39);
+          light(flight.x+Math.sin(flight.angle)*len*.44,flight.y-Math.cos(flight.angle)*len*.44,0xffffff,157,1,'ult-plume',flight.angle,len);
           light(flight.x,flight.y,0xff8e32,221,.94);
           light(flight.x,flight.y,0xffffff,96,1,'ult-magma',-t*4.8);
         }else{
@@ -775,7 +795,7 @@ class AstralScene extends Phaser.Scene {
       const g=this.dynamic,r=f.r,c=f.color;
       let flash=this.flashes.get(f);
       if(!flash){
-        const texture=f.spell==='thunder'?'ult-storm':f.spell==='flare'||f.spell==='bomb'?'ult-meteor':f.spell==='boss'?'boss-skill-'+(m.stageIndex+1):f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact';
+        const texture=f.spell==='thunder'?'forge-thunder':f.spell==='flare'?'forge-flare':f.spell==='bomb'?'ult-meteor':f.spell==='boss'?'boss-skill-'+(m.stageIndex+1):f.spell==='blade'||f.kind==='burst'?'ult-shatter':'impact';
         flash=this.flashPool.pop()??this.add.image(0,0,'impact').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
         flash.setTexture(texture).setPosition(f.x,f.y).setVisible(true);
         this.flashes.set(f,flash);
@@ -1127,7 +1147,7 @@ if(import.meta.env.DEV&&new URLSearchParams(location.search).get('harness')==='1
       model.spells={star:1,frost:5,orbit:5,garden:5,chain:5,flare:5};model.evolved.clear();model.evolutionRanks={};
       for(const id of model.equipped){model.evolutionRanks[id]=model.evolutionLimit();model.evolved.add(id)}
       model.learned=[...starterIds] as UltimateId[];
-      for(let i=0;i<Math.min(480,count);i++){
+      for(let i=0;i<Math.min(model.enemyLimit,count);i++){
         const radius=70+i%19*12,angle=i*2.399;
         model.spawn(i%9===0?'runner':i%3===0?'construct':'wisp',{x:model.player.x+Math.cos(angle)*radius,y:model.player.y+Math.sin(angle)*radius});
         const e=model.enemies.at(-1)!;e.hp=1e6;e.maxHp=2e6;

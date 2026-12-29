@@ -3,57 +3,63 @@ import {BOSS_WARNING_SECONDS} from './data.ts';
 
 export const SHOT_LIMIT=48;
 export const CORE_RADIUS=6, ORB_RADIUS=8;
-export const WINDUP=.65;
-type Pattern='fan'|'ring'|'spiral';
+export const WINDUP=.95;
 type Shot=Vec & {vx:number;vy:number;life:number;turn?:number};
-type Charge=Vec & {pattern:Pattern;angles:number[];left:number;speed:number;turn:number};
+type Charge={pattern:'rain'|'slant'|'wave';lanes:Shot[];left:number};
 
-// All directions are fixed when the tell appears. The boss pauses during the tell.
+// The warning fixes the launch line in world space. Moving the camera cannot
+// steer a shot toward Lyra or bring the marked lane along with her.
 export class Barrage {
   shots:Shot[]=[];
   charge?:Charge;
-  private wait=.55;
+  private wait=10;
   private round=0;
 
-  // Open one firing window between successive ground attacks.
-  afterBlast(){this.wait=.22}
-
-  prepare(dt:number,boss:Vec,player:Vec,stage:number,hard:boolean,touch:boolean,pulse:number){
+  prepare(dt:number,camera:Vec,w:number,h:number,player:Vec,stage:number,touch:boolean,boss:boolean,groundPulse:number){
     const c=this.charge;
     if(c){
       c.left-=dt;
       if(c.left>0)return;
-      for(const angle of c.angles){
-        if(this.shots.length>=SHOT_LIMIT)break;
-        this.shots.push({x:c.x,y:c.y,vx:Math.cos(angle)*c.speed,vy:Math.sin(angle)*c.speed,turn:c.turn,life:3.65});
+      if(groundPulse>BOSS_WARNING_SECONDS){
+        for(const s of c.lanes){
+          if(this.shots.length>=SHOT_LIMIT)break;
+          if(Math.hypot(s.x-player.x,s.y-player.y)>135)this.shots.push(s);
+        }
       }
       this.charge=undefined;
       return;
     }
     this.wait-=dt;
-    if(this.wait>0||pulse<BOSS_WARNING_SECONDS+WINDUP)return;
-    const dx=player.x-boss.x,dy=player.y-boss.y;
-    const d=Math.hypot(dx,dy);
-    if(d<145||d>640)return;
-    this.wait=Infinity;
-    const round=this.round++;
-    const pattern:Pattern=(['fan','ring','spiral'] as const)[(round+stage)%3];
-    const aim=Math.atan2(dy,dx);
-    const tier=Math.min(3,Math.floor(stage/5)+(hard?1:0));
-    const angles:number[]=[];
-    if(pattern==='fan'){
-      const half=2+tier;
-      const spread=Math.max(.29,Math.min(.42,76/d));
-      for(let i=-half;i<=half;i++)angles.push(aim+i*spread);
-    }else{
-      // Leave a wider lane between two petals, alternating sides each cast.
-      const count=(pattern==='ring'?12:10)+tier*2;
-      const side=round%2===0?1:-1;
-      for(let i=0;i<count;i++)if(i!==1)angles.push(aim+side*i*2*Math.PI/count);
+    if(this.wait>0||groundPulse<=BOSS_WARNING_SECONDS+WINDUP)return;
+    const n=this.round++,level=Math.min(stage,19);
+    this.wait=(8.4-.24*level)*(boss?1.32:1)*(touch?1.1:1);
+    const pattern=(['rain','slant','wave'] as const)[n%3];
+    // Prefer the longer edge. Never start a wave right under the player.
+    const edges=[0,1,2,3]; // top, right, bottom, left
+    const distances=[player.y-camera.y,camera.x+w-player.x,camera.y+h-player.y,player.x-camera.x];
+    const preferred=n%2===0?(w>=h?0:3):((n+stage)%4);
+    const side=edges.map(i=>(preferred+i)%4).find(i=>distances[i]>Math.min(235,Math.min(w,h)*.43))??preferred;
+    const vertical=side%2===0,span=vertical?w:h,depth=vertical?h:w;
+    const dir=side===0||side===3?1:-1;
+    const count=Math.min(6+Math.floor(level/2),Math.max(4,Math.floor(span/(touch?74:64))));
+    const step=span/count,along=vertical?player.x-camera.x:player.y-camera.y;
+    const near=Math.min(count-1,Math.max(0,Math.floor(along/step)));
+    const opening=near===0?1:near===count-1?near-1:near+(n%2?1:-1);
+    const speed=(176+level*3.2)*(touch?.88:1);
+    const lanes:Shot[]=[];
+    for(let i=0;i<count;i++){
+      if(i===opening)continue;
+      const pos=(i+.5)*step;
+      const start=dir===1?20:depth-20;
+      const tilt=pattern==='slant'?(n%2?1:-1)*.16:0;
+      lanes.push({
+        x:camera.x+(vertical?pos:start),y:camera.y+(vertical?start:pos),
+        vx:speed*(vertical?tilt:dir),vy:speed*(vertical?dir:tilt),
+        life:Math.min(9,(depth+140)/speed),
+        turn:pattern==='wave'?(n%2?1:-1)*.065:0
+      });
     }
-    const speed=(206+stage*3+(hard?14:0))*(touch?.88:1);
-    this.charge={x:boss.x,y:boss.y,pattern,angles,left:WINDUP,speed,
-      turn:pattern==='spiral'?(round%2===0?.48:-.48):0};
+    this.charge={pattern,lanes,left:WINDUP};
   }
 
   move(dt:number,from:Vec,to:Vec){

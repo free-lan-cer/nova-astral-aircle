@@ -83,9 +83,9 @@ export class FieldView {
     for(const b of m.bullets){
       if(b.spell!=='butterfly')continue;
       if(!view.contains(b.x,b.y,60))continue;
-      const size=m.evolved.has('butterfly')?49:39;
+      const size=m.evolved.has('butterfly')?64:52;
       const flap=.52+.48*Math.abs(sin(m.time*17+b.remaining*.012));
-      this.image('butterfly',b.x,b.y,size,3.3).setDisplaySize(size*flap,size)
+      this.image('forge-butterfly',b.x,b.y,size,3.3).setDisplaySize(size*flap,size)
         .setRotation(Math.atan2(b.vy,b.vx)+PI/2);
     }
     for(let i=this.used;i<this.sprites.length;i++)this.sprites[i].setVisible(false);

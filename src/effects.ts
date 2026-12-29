@@ -151,12 +151,11 @@ function meteor(g:Graphics,u:Ultimate,s:Vec){
     g.lineStyle(3,0xffc15b,.74).strokeCircle(s.x,s.y,blastRadius)
       .lineStyle(2,0xffebbc,.86).strokeCircle(s.x,s.y,blastRadius*(1-progress));
     g.save().translateCanvas(x,y).rotateCanvas(angle);
-    for(let i=0;i<12;i++){
-      const offset=(i-5.5)*8;
-      const length=(260-3*Math.abs(offset))*(.86+.2*cos(i*5+u.age*48));
-      g.fillStyle(i%2?0xff4c15:0xffa21c,.63).fillTriangle(offset-15,5,offset+15,3,offset*1.55,-length);
+    for(let i=0;i<10;i++){
+      const d=40+160*((u.age*3+i*.37)%1);
+      const offset=sin(i*9)*(48+d*.13);
+      g.lineStyle(3,0xffb242,.8).lineBetween(offset,-d,offset*1.1,-d-12);
     }
-    g.fillStyle(0xffefaa,.9).fillTriangle(-32,0,32,0,0,-210);
     g.fillStyle(0xff8c26,.8).fillCircle(0,0,52).fillStyle(0xffed95,1).fillCircle(0,0,47);
     g.restore();
   }else{
@@ -177,17 +176,15 @@ export function drawBarrage(g:Graphics,m:GameModel,view:RenderView){
   const {charge,shots}=m.barrage;
   if(charge){
     const progress=1-charge.left/WINDUP;
-    g.save().translateCanvas(charge.x,charge.y);
-    g.lineStyle(3,0xffb0d0,.9).strokeCircle(0,0,72-24*progress);
-    for(const angle of charge.angles){
-      const dx=cos(angle),dy=sin(angle);
-      g.lineStyle(4,0x430f39,.9).lineBetween(dx*48,dy*48,dx*92,dy*92)
-        .lineStyle(2,0xff9ec1,1).lineBetween(dx*48,dy*48,dx*92,dy*92);
-      const d=50+progress*36;
-      g.fillStyle(0xff195b,1).fillCircle(d*dx,d*dy,5+progress*2)
-        .fillStyle(0xffffff,1).fillCircle(d*dx,d*dy,3);
+    for(const s of charge.lanes){
+      g.save().translateCanvas(s.x,s.y).rotateCanvas(Math.atan2(s.vy,s.vx));
+      g.lineStyle(4,0x420e34,.9).lineBetween(0,0,55,0)
+        .lineStyle(2,0xffabc3,1).lineBetween(0,0,55,0);
+      const d=16+36*progress;
+      g.fillStyle(0xff3666,1).fillTriangle(d+9,0,d-4,7,d-4,-7);
+      g.lineStyle(2,0xffd6d4,1).strokeCircle(0,0,13-6*progress);
+      g.restore();
     }
-    g.restore();
   }
   for(const s of shots){
     const {x,y}=s;

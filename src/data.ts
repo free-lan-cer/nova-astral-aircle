@@ -195,9 +195,9 @@ export const ENEMIES={
  eclipse:{name:'일식의 파수자',hp:STAGES[0].bossHp,speed:34,radius:54,xp:50,damage:21}
 } as const;
 export type EnemyKind=keyof typeof ENEMIES;
-export const LYRA_SHEET={path:'characters/lyra-directions.webp',frameSize:192};
+export const LYRA_SHEET={path:'characters/lyra-forge-directions.webp',frameSize:192};
 export const LYRA_RUN={
- path:'characters/lyra-run.webp',frameSize:224,frames:6,stride:96,
+ path:'characters/lyra-forge-run.webp',frameSize:224,frames:6,stride:96,
  // Sheet rows: east, southeast, south, north, northeast. Mirror the western poses.
  rows:[0,1,2,1,0,4,3,4]
 } as const;

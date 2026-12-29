@@ -3,6 +3,10 @@ const spells=['star','frost','orbit','flare','gravity','prism','sunwheel'];
 const maps=['sanctuary','grove','glacier','embers','eclipse','lagoon','clock','roses','storm','observatory'];
 const ultimates=['void','meteor','sun','storm','ice','blade'];
 const assets=[
+ ...['star', 'frost', 'orbit', 'butterfly', 'garden', 'chain', 'thunder', 'flare', 'gravity', 'prism', 'sunwheel', 'explosion', 'ult-void', 'ult-meteor', 'ult-sun', 'ult-storm', 'ult-ice', 'ult-blade', 'ult-slice', 'boss-warn', 'hit', 'collect', 'level'].map(name=>'audio/forge-'+name+'.wav'),
+ 'audio/afterglow.mp3','effects/ult-plume.webp',
+ 'characters/lyra-forge-directions.webp','characters/lyra-forge-run.webp',
+ ...[...spells,'butterfly','garden','chain','thunder','void','sun','storm','ice','blade','evade','vigor','haste','power','armor','regen','wisdom'].map(id=>'effects/forge-'+id+'.webp'),
  ...Array.from({length:20},(_,i)=>`audio/boss/s${i+1}.wav`),
  ...Array.from({length:20},(_,i)=>`enemies/boss/s${i+1}.png`),
  ...['ember','moon','hourglass','soul'].map(id=>'talismans/'+id+'.webp'),
